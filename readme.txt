@@ -1,35 +1,34 @@
 === Secure PCI Gateway for NMI and WooCommerce ===
 Contributors: mohsinoffline
 Donate link: https://wpgateways.com/support/send-payment/
-Tags: nmi, network merchants, payment gateway, woocommerce, pci
-Plugin URI: https://github.com/WP-Gateways/wc-nmi-pci-pro
-Author URI: https://pledgedplugins.com
+Tags: nmi, payment gateway, credit card, woocommerce, payments
 Requires at least: 4.7
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.0
 Stable tag: 2.0.0
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-PCI Compliant NMI payment gateway integration for WooCommerce to accept credit cards directly on WordPress e-commerce websites.
+Accept credit cards in WooCommerce with your NMI account. Collect.js sends card data straight to NMI. Classic and block checkout, refunds, capture.
 
 == Description ==
 
-[NMI](https://www.nmi.com/) (Network Merchants) provides all the tools and services for merchants to accept almost any kind of payment online making the perfect solution for accepting credit, debit and electronic payments online.
+Accept credit and debit card payments in your WooCommerce store through your [NMI](https://www.nmi.com/) (Network Merchants) merchant account. With a Public Tokenization Key set, card details are entered in NMI's secure Collect.js fields and sent straight to NMI, so card numbers never reach your server. The plugin works on both the classic checkout and the WooCommerce Cart and Checkout blocks.
 
-[WooCommerce](https://woocommerce.com/) is one of the oldest and most powerful e-commerce solutions for WordPress. This platform is very widely supported in the WordPress community which makes it easy for even an entry level e-commerce entrepreneur to learn to use and modify.
-
-#### Free version Features
-* **Easy Install**: Like all Pledged Plugins add-ons, this plugin installs with one click. After installing, you will have only a few fields to fill out before you are ready to accept credit cards on your store.
-* **Secure Credit Card Processing**: Uses [Collect.js](https://secure.nmi.com/merchants/resources/integration/download.php?document=collectjs) tokenization library to send secure payment data directly to NMI so no worries about certifying with PCI-DSS.
-* **Refund via Dashboard**: Process full or partial refunds, directly from your WordPress dashboard! No need to search order in your NMI account.
-* **Authorize Now, Capture Later**: Optionally choose only to authorize transactions, and capture at a later date.
-* **Restrict Card Types**: Optionally choose to restrict certain card types and the plugin will hide its icon and provide a proper error message on checkout.
-* **Gateway Receipts**: Optionally choose to send receipts from your NMI merchant account.
-* **Logging**: Enable logging so you can debug issues that arise if any.
+#### Free Version Features
+* **Classic and Block Checkout**: Works with the classic checkout page and the WooCommerce Checkout block.
+* **Secure Credit Card Processing**: Uses NMI's [Collect.js](https://secure.nmi.com/merchants/resources/integration/download.php?document=collectjs) tokenization library to send card data directly to NMI, which keeps your PCI compliance scope small.
+* **Refund via Dashboard**: Process full or partial refunds directly from your WordPress dashboard. No need to look up the order in your NMI account.
+* **Authorize Now, Capture Later**: Optionally only authorize transactions, and capture them later, from the order screen or when the order status changes.
+* **Restrict Card Types**: Choose which card types you accept. The plugin hides the other icons and shows a clear error at checkout.
+* **Gateway Receipts**: Optionally send receipts from your NMI merchant account.
+* **Apple Pay and Google Pay**: Available with our [Apple Pay and Google Pay for WooCommerce](https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/) extension, sold separately, charged through your NMI account.
+* **Easy Setup**: Enter your NMI keys and you are ready to accept credit cards.
+* **Logging**: Enable logging to debug any issues that arise.
 
 > #### Pro Version Features
 > * Everything that is in the Free version plus...
+> * **Embedded Checkout:** Use NMI's Payment Component in place of the Collect.js card fields.
 > * **Shipping Fields:**  Pass shipping address to NMI.
 > * **AVS and CVV Responses:**  Store AVS and CVV responses in order notes.
 > * **Payment Amounts:**  Display the payment amounts in order notes.
@@ -44,7 +43,7 @@ PCI Compliant NMI payment gateway integration for WooCommerce to accept credit c
 > * **Pay via Saved Cards:** Enable option to use saved card details on the gateway servers for quicker checkout. No sensitive card data is stored on the website!
 > * **One Click Upsells:** Compatible with  [FunnelKit (formerly WooFunnels) One Click Upsells](https://funnelkit.com/woocommerce-one-click-upsells-upstroke/).
 >
-> [Click here](https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/) for Pricing details.
+> [Compare the Pro and Enterprise editions and their pricing](https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/).
 
 #### Documentation
 Setup steps, every setting and troubleshooting: [docs.pledgedplugins.com/nmi](https://docs.pledgedplugins.com/nmi/).
@@ -53,6 +52,7 @@ Setup steps, every setting and troubleshooting: [docs.pledgedplugins.com/nmi](ht
 * Active  [NMI](https://www.nmi.com/)  account.
 * [**WooCommerce**](https://woocommerce.com/)  version 3.3 or later.
 * A valid SSL certificate is required to ensure your customer credit card details are safe and make your site PCI DSS compliant. This plugin does not store the customer credit card numbers or sensitive information on your website.
+
 #### Extend, Contribute, Integrate
 Contributors are welcome to send pull requests via [GitHub repository](https://github.com/WP-Gateways/wc-nmi-pci-pro).
 
@@ -63,17 +63,31 @@ This plugin is not affiliated with or supported by NMI, WooCommerce.com or Autom
 
 == Installation ==
 
-1. Upload `wp-nmi-gateway-pci-woocommerce` folder/directory to the `/wp-content/plugins/` directory.
-2. Activate the plugin (WordPress -> Plugins).
-3. Go to the WooCommerce settings page (WordPress -> WooCommerce -> Settings) and select the Payments tab.
-4. Under the Payments tab, you will find all the available payment methods. Find the 'NMI' link in the list and click it.
-5. On this page you will find all of the configuration options for this payment gateway.
-6. Enable the method by using the checkbox.
-7. Enter the NMI API keys (Private Key and Public Tokenization Key). Create them in your NMI account under Settings > Security Keys.
+1. In WordPress, go to Plugins > Add New Plugin and search for "Secure PCI Gateway for NMI and WooCommerce". Click Install Now, then Activate. (Or upload the `wp-nmi-gateway-pci-woocommerce` folder to the `/wp-content/plugins/` directory and activate it under Plugins.)
+2. Go to the WooCommerce settings page (WordPress -> WooCommerce -> Settings) and select the Payments tab.
+3. Under the Payments tab, you will find all the available payment methods. Find the 'NMI' link in the list and click it.
+4. On this page you will find all of the configuration options for this payment gateway.
+5. Enable the method by using the checkbox.
+6. Enter the NMI API keys (Private Key and Public Tokenization Key). Create them in your NMI account under Settings > Security Keys.
 
 That's it! You are ready to accept credit cards with your NMI merchant account now connected to WooCommerce.
 
 == Frequently Asked Questions ==
+
+= Does it work with the WooCommerce Checkout block? =
+Yes. NMI shows on both the classic checkout and the Checkout block. The Checkout block needs a Public Tokenization Key; without one, NMI is only offered on the classic checkout.
+
+= Do card numbers pass through my server? =
+Not when a Public Tokenization Key is set: Collect.js sends the card details straight to NMI and your store only receives a payment token. Without the key, the plugin falls back to its own card fields (Direct Post), the card number is posted through your server, and an admin notice warns you about it.
+
+= Which cards can I accept? =
+Visa, Mastercard, Discover, American Express, Diners Club, JCB and Maestro, as your NMI account allows. Pick the ones you accept under Allowed Card Types.
+
+= How do I test payments? =
+Use an NMI sandbox account. If you sign in to NMI at `sandbox.nmi.com`, turn on Sandbox Mode in the plugin settings; if you sign in at `secure.nmi.com`, leave it off, even for a test account. See [Getting your API credentials](https://docs.pledgedplugins.com/nmi/getting-api-credentials/).
+
+= Does it support subscriptions or saved cards? =
+Not in this free version. WooCommerce Subscriptions, pre-orders, saved cards, eCheck and 3D Secure are in the [Enterprise edition](https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/).
 
 = Does it support Apple Pay and Google Pay? =
 Yes, with our [Apple Pay and Google Pay for WooCommerce](https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/) extension, sold separately. The wallets are charged through your NMI account, for one-time payments. How it works: https://docs.pledgedplugins.com/nmi/apple-pay-google-pay/
@@ -105,8 +119,6 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * The Public Tokenization Key is escaped in the Collect.js script tag
 * Debug log now masks the card number and CVV
 * Requires PHP 7.0 or higher and WordPress 4.7 or higher (the minimum for WooCommerce 3.3)
-* Works with the Apple Pay and Google Pay for WooCommerce extension, sold separately (see the new FAQ entry)
-* The card settings page links to the Apple Pay and Google Pay for WooCommerce extension while it isn't active
 * Added links to the documentation on the Plugins screen, the settings page and in the readme
 
 = 1.2.12 =
@@ -236,3 +248,8 @@ A valid SSL certificate is required to ensure your customer credit card details 
 
 = 1.0.0 =
 * Initial release version
+
+== Upgrade Notice ==
+
+= 2.0.0 =
+Now uses NMI's v5 Payments API. Username/password login is removed: save a Private Key (NMI: Settings > Security Keys) or NMI is switched off at checkout. Code on wc_nmi_request_args must move to wc_nmi_v5_request_args.

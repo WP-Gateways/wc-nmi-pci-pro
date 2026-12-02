@@ -95,6 +95,12 @@ Yes, with our [Apple Pay and Google Pay for WooCommerce](https://pledgedplugins.
 = Is SSL Required to use this plugin? =
 A valid SSL certificate is required to ensure your customer credit card details are safe and make your site PCI DSS compliant. This plugin does not store the customer credit card numbers or sensitive information on your website.
 
+== Screenshots ==
+
+1. NMI card fields on the WooCommerce Checkout block.
+2. NMI card fields on the classic checkout.
+3. The NMI settings page.
+
 == Changelog ==
 
 = 2.0.0 =

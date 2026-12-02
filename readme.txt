@@ -99,6 +99,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * The Public Tokenization Key is escaped in the Collect.js script tag
 * Debug log now masks the card number and CVV
 * Requires PHP 7.0 or higher and WordPress 4.7 or higher (the minimum for WooCommerce 3.3)
+* The card settings page links to the Apple Pay and Google Pay for WooCommerce extension while it isn't active
 
 = 1.2.12 =
 * Updated compatibility info to WordPress 7.0

@@ -35,6 +35,11 @@ define( 'WC_NMI_PCI_MAIN_FILE', __FILE__ );
 class WC_NMI_PCI {
 
 	/**
+	 * The Apple Pay and Google Pay extension's product page, linked from the card settings page.
+	 */
+	const WALLET_URL = 'https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/';
+
+	/**
      * @var WC_NMI_PCI Singleton The reference the *Singleton* instance of this class
      */
     private static $instance;
@@ -125,6 +130,21 @@ class WC_NMI_PCI {
 			$links[] = '<a href="https://pledgedplugins.com/support/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Support', 'wc-nmi' ) . '</a>';
 		}
 		return $links;
+	}
+
+	/**
+	 * Line on the card settings page pointing to the Apple Pay and Google Pay extension, shown only while the
+	 * extension isn't active.
+	 *
+	 * @param string $wallet_class The extension's main class, declared by both its editions.
+	 * @return string
+	 */
+	public static function wallet_line( $wallet_class = 'WCAPGP' ) {
+		if ( class_exists( $wallet_class ) ) {
+			return '';
+		}
+		/* translators: 1: opening product link tag, 2: closing link tag */
+		return '<p>' . sprintf( esc_html__( 'Add Apple Pay and Google Pay to your checkout with our %1$swallets extension%2$s, which charges them through NMI.', 'wc-nmi' ), '<a href="' . esc_url( self::WALLET_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
 	}
 
 	/**

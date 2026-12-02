@@ -84,8 +84,43 @@ class PluginLinksTest extends TestCase {
 		$gateway->admin_options();
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( '<h2>NMI</h2>NMI description.<h3>Upgrade to Enterprise</h3>', $html );
+		$this->assertStringContainsString( '<h2>NMI</h2>' . WC_NMI_PCI::wallet_line() . 'NMI description.<h3>Upgrade to Enterprise</h3>', $html );
 		$this->assertStringContainsString( 'https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/', $html );
+		$this->assertSame( 'NMI description.', $gateway->get_method_description() );
+	}
+
+	public function test_wallet_line_links_to_the_wallet_extension(): void {
+		$html = WC_NMI_PCI::wallet_line( 'WCAPGP_Not_Installed' );
+
+		$this->assertStringContainsString( 'Apple Pay and Google Pay', $html );
+		$this->assertStringContainsString( 'href="' . WC_NMI_PCI::WALLET_URL . '"', $html );
+		$this->assertSame( 1, substr_count( $html, '<a ' ), 'Only the product link until this plugin has docs.' );
+		$this->assertStringContainsString( 'target="_blank"', $html );
+	}
+
+	public function test_wallet_line_is_empty_when_the_wallet_extension_is_active(): void {
+		// Any loaded class stands in for the extension's WCAPGP class.
+		$this->assertSame( '', WC_NMI_PCI::wallet_line( 'stdClass' ) );
+	}
+
+	public function test_wallet_line_checks_the_extension_main_class_by_default(): void {
+		// The tests don't load the extension's WCAPGP main class.
+		$this->assertSame( WC_NMI_PCI::wallet_line( 'WCAPGP_Not_Installed' ), WC_NMI_PCI::wallet_line() );
+	}
+
+	/**
+	 * The card settings page shows the wallet line above the description while the extension isn't active.
+	 */
+	public function test_card_settings_page_adds_the_wallet_line(): void {
+		$gateway                     = $this->gateway( WC_Gateway_NMI::class );
+		$gateway->method_title       = 'NMI';
+		$gateway->method_description = 'NMI description.';
+
+		ob_start();
+		$gateway->admin_options();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '<h2>NMI</h2>' . WC_NMI_PCI::wallet_line() . 'NMI description.<h3>Upgrade to Enterprise</h3>', $html );
 		$this->assertSame( 'NMI description.', $gateway->get_method_description() );
 	}
 }

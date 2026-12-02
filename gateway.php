@@ -11,7 +11,7 @@ Domain Path: /languages
 Requires at least: 4.7
 Requires PHP: 7.0
 WC requires at least: 3.3
-WC tested up to: 11.0
+WC tested up to: 11.3
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Requires Plugins: woocommerce
@@ -33,6 +33,16 @@ define( 'WC_NMI_PCI_MAIN_FILE', __FILE__ );
  * Main NMI class which sets the gateway up for us
  */
 class WC_NMI_PCI {
+
+	/**
+	 * Customer documentation, linked from the Plugins screen, the gateway settings page and the readme.
+	 */
+	const DOCS_URL = 'https://docs.pledgedplugins.com/nmi/';
+
+	/**
+	 * The Apple Pay and Google Pay extension's product page, linked from the card settings page.
+	 */
+	const WALLET_URL = 'https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/';
 
 	/**
      * @var WC_NMI_PCI Singleton The reference the *Singleton* instance of this class
@@ -122,9 +132,35 @@ class WC_NMI_PCI {
 	 */
 	public function plugin_row_meta( $links, $file ) {
 		if ( plugin_basename( WC_NMI_PCI_MAIN_FILE ) === $file ) {
+			$links[] = '<a href="' . esc_url( self::DOCS_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation', 'wc-nmi' ) . '</a>';
 			$links[] = '<a href="https://pledgedplugins.com/support/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Support', 'wc-nmi' ) . '</a>';
 		}
 		return $links;
+	}
+
+	/**
+	 * Docs link shown at the top of the gateway settings page.
+	 *
+	 * @return string
+	 */
+	public static function docs_link() {
+		/* translators: 1: opening link tag, 2: closing link tag */
+		return '<p>' . sprintf( esc_html__( 'Setup steps and every setting are explained in the %1$sdocumentation%2$s.', 'wc-nmi' ), '<a href="' . esc_url( self::DOCS_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
+	}
+
+	/**
+	 * Line on the card settings page pointing to the Apple Pay and Google Pay extension, shown only while the
+	 * extension isn't active.
+	 *
+	 * @param string $wallet_class The extension's main class, declared by both its editions.
+	 * @return string
+	 */
+	public static function wallet_line( $wallet_class = 'WCAPGP' ) {
+		if ( class_exists( $wallet_class ) ) {
+			return '';
+		}
+		/* translators: 1: opening product link tag, 2: closing link tag, 3: opening docs link tag, 4: closing link tag */
+		return '<p>' . sprintf( esc_html__( 'Add Apple Pay and Google Pay to your checkout with our %1$swallets extension%2$s, which charges them through NMI (%3$show it works%4$s).', 'wc-nmi' ), '<a href="' . esc_url( self::WALLET_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>', '<a href="' . esc_url( self::DOCS_URL . 'apple-pay-google-pay/' ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
 	}
 
 	/**

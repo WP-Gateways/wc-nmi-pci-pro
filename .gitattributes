@@ -1,3 +1,6 @@
 /.gitattributes export-ignore
 /cubic.yaml export-ignore
 /todo.md export-ignore
+/tests export-ignore
+/phpunit.xml export-ignore
+/jest.config.js export-ignore

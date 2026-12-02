@@ -124,12 +124,10 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Block checkout: Collect.js timeout handling, card fields kept inside their border, wider expiry field, no stray "0" without card icons
 * The Public Tokenization Key is escaped in the Collect.js script tag
 * Debug log now masks the card number and CVV
+* Updated compatibility info to WordPress 7.1
+* Updated "WC tested up to" header to 11.3
 * Requires PHP 7.0 or higher and WordPress 4.7 or higher (the minimum for WooCommerce 3.3)
 * Added links to the documentation on the Plugins screen, the settings page and in the readme
-
-= 1.2.12 =
-* Updated compatibility info to WordPress 7.0
-* Updated "WC tested up to" header to 11.0
 
 = 1.2.11 =
 * Changed wording for Test Mode to Sandbox Mode

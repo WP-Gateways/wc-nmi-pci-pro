@@ -158,10 +158,10 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 	}
 
     public function admin_options() {
-		// The upgrade pitch is added only here: the Payments list shows the description as plain text, where it
-		// would run into it.
+		// The docs line, the wallet line and the upgrade pitch are added only here: the Payments list shows the
+		// description as plain text, where they would run into it.
 		$description              = $this->method_description;
-		$this->method_description = $description . $this->get_settings_note();
+		$this->method_description = WC_NMI_PCI::docs_link() . WC_NMI_PCI::wallet_line() . $description . $this->get_settings_note();
 		?>
 		<script>
             //alert(123);

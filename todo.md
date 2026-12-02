@@ -71,5 +71,15 @@ Ported from NMI Pro at `0d76173` (before Embedded Checkout) plus Pro's failed-vo
 
 ## Open
 
-- [ ] Browser test on the site: classic and block checkout with Collect.js, Direct Post without a key, Apple Pay / Google Pay through the extension, capture/void/refund in the sandbox.
+- [ ] **Wallet payment in the browser.** Browser test on woosub, 2026-12-02, passed for classic checkout with Collect.js (order 579), block checkout (580), Direct Post with no Public Tokenization Key (581; the block checkout correctly hides NMI then), capture on status change (582), void on cancel (583) and a partial refund (579), all in the NMI sandbox. The Apple Pay and Google Pay buttons render with this plugin as the processor, but no wallet payment was made: pay once with Google Pay (Chrome) and Apple Pay (Safari), on woosub with this plugin active instead of NMI Enterprise, or on labs `/woo/` once this is on `staging`.
 - [ ] After the PR: update `wc-apple-pay-google-pay/docs/ROADMAP.md` (NMI PCI Pro uses the processor contract).
+
+## Before the 2.0.0 release
+
+- [ ] **Push the docs with the release.** The settings check passed on 2026-12-02 (every Free setting documented; the Edition column matches). `plugin-docs` de1fc66 and 0b2a2c9 add the Free edition to `nmi/`; pushing them deploys to the live docs site, so push when 2.0.0 is released, not before. Rerun `npm run settings-check -- nmi` with this plugin active on woosub (instead of NMI Enterprise, which shares the `nmi` gateway id) if any setting changes before then, then `git checkout settings-snapshots/nmi.json` so the snapshot stays on Enterprise.
+
+## Future: void note says "refunded"
+
+Not part of the current release (decided 2026-12-02); pick it up with the next NMI change.
+
+`cancel_payment()` voids an uncaptured charge when the order is cancelled, but its order note reads "NMI charge refunded (Charge ID: …)" and its error note "Unable to refund charge!". Say "voided" / "Unable to void charge!" instead. Same wording in all three NMI editions (`gateway.php` in Free and Pro, `woocommerce-gateway-nmi.php` in Enterprise). Test: the note after a cancelled authorize-only order says voided. Found in the NMI Free browser test, 2026-12-02.

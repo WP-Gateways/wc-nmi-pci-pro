@@ -35,6 +35,11 @@ define( 'WC_NMI_PCI_MAIN_FILE', __FILE__ );
 class WC_NMI_PCI {
 
 	/**
+	 * Customer documentation, linked from the Plugins screen, the gateway settings page and the readme.
+	 */
+	const DOCS_URL = 'https://docs.pledgedplugins.com/nmi/';
+
+	/**
 	 * The Apple Pay and Google Pay extension's product page, linked from the card settings page.
 	 */
 	const WALLET_URL = 'https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/';
@@ -127,9 +132,20 @@ class WC_NMI_PCI {
 	 */
 	public function plugin_row_meta( $links, $file ) {
 		if ( plugin_basename( WC_NMI_PCI_MAIN_FILE ) === $file ) {
+			$links[] = '<a href="' . esc_url( self::DOCS_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation', 'wc-nmi' ) . '</a>';
 			$links[] = '<a href="https://pledgedplugins.com/support/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Support', 'wc-nmi' ) . '</a>';
 		}
 		return $links;
+	}
+
+	/**
+	 * Docs link shown at the top of the gateway settings page.
+	 *
+	 * @return string
+	 */
+	public static function docs_link() {
+		/* translators: 1: opening link tag, 2: closing link tag */
+		return '<p>' . sprintf( esc_html__( 'Setup steps and every setting are explained in the %1$sdocumentation%2$s.', 'wc-nmi' ), '<a href="' . esc_url( self::DOCS_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
 	}
 
 	/**
@@ -143,8 +159,8 @@ class WC_NMI_PCI {
 		if ( class_exists( $wallet_class ) ) {
 			return '';
 		}
-		/* translators: 1: opening product link tag, 2: closing link tag */
-		return '<p>' . sprintf( esc_html__( 'Add Apple Pay and Google Pay to your checkout with our %1$swallets extension%2$s, which charges them through NMI.', 'wc-nmi' ), '<a href="' . esc_url( self::WALLET_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
+		/* translators: 1: opening product link tag, 2: closing link tag, 3: opening docs link tag, 4: closing link tag */
+		return '<p>' . sprintf( esc_html__( 'Add Apple Pay and Google Pay to your checkout with our %1$swallets extension%2$s, which charges them through NMI (%3$show it works%4$s).', 'wc-nmi' ), '<a href="' . esc_url( self::WALLET_URL ) . '" target="_blank" rel="noopener noreferrer">', '</a>', '<a href="' . esc_url( self::DOCS_URL . 'apple-pay-google-pay/' ) . '" target="_blank" rel="noopener noreferrer">', '</a>' ) . '</p>';
 	}
 
 	/**

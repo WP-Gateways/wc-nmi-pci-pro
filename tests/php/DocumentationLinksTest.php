@@ -6,9 +6,10 @@ use WC_Gateway_NMI;
 use WC_NMI_PCI;
 
 /**
- * The Plugins screen links and the gateway settings page text.
+ * Links to the customer docs (the Plugins screen row, the top of the settings page and the readme), and the other
+ * Plugins screen links and settings page text.
  */
-class PluginLinksTest extends TestCase {
+class DocumentationLinksTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -24,13 +25,30 @@ class PluginLinksTest extends TestCase {
 		return ( new \ReflectionClass( WC_NMI_PCI::class ) )->newInstanceWithoutConstructor();
 	}
 
-	public function test_plugin_row_gets_a_support_link(): void {
-		$links = $this->plugin()->plugin_row_meta( array( 'Version 1.0.0' ), plugin_basename( WC_NMI_PCI_MAIN_FILE ) );
+	public function test_docs_url_points_at_the_nmi_docs(): void {
+		$this->assertSame( 'https://docs.pledgedplugins.com/nmi/', WC_NMI_PCI::DOCS_URL );
+	}
 
-		$this->assertCount( 2, $links );
-		$this->assertSame( 'Version 1.0.0', $links[0] );
-		$this->assertStringContainsString( 'href="https://pledgedplugins.com/support/"', $links[1] );
-		$this->assertStringContainsString( '>Support</a>', $links[1] );
+	public function test_plugin_row_gets_documentation_and_support_links(): void {
+		$links = $this->plugin()->plugin_row_meta( array( 'Version 2.0.0' ), plugin_basename( WC_NMI_PCI_MAIN_FILE ) );
+
+		$this->assertCount( 3, $links );
+		$this->assertSame( 'Version 2.0.0', $links[0] );
+		$this->assertStringContainsString( 'href="' . WC_NMI_PCI::DOCS_URL . '"', $links[1] );
+		$this->assertStringContainsString( '>Documentation</a>', $links[1] );
+		$this->assertStringContainsString( 'href="https://pledgedplugins.com/support/"', $links[2] );
+		$this->assertStringContainsString( '>Support</a>', $links[2] );
+	}
+
+	public function test_settings_page_docs_link(): void {
+		$html = WC_NMI_PCI::docs_link();
+
+		$this->assertStringContainsString( 'href="' . WC_NMI_PCI::DOCS_URL . '"', $html );
+		$this->assertStringContainsString( 'target="_blank"', $html );
+	}
+
+	public function test_readme_links_to_the_docs(): void {
+		$this->assertStringContainsString( WC_NMI_PCI::DOCS_URL, file_get_contents( WC_NMI_PCI_PLUGIN_PATH . '/readme.txt' ) );
 	}
 
 	public function test_other_plugin_rows_are_left_alone(): void {
@@ -57,8 +75,8 @@ class PluginLinksTest extends TestCase {
 	}
 
 	/**
-	 * WooCommerce's Payments list shows the description as plain text, so it is a plain-text summary: the
-	 * upgrade pitch would run into it there.
+	 * WooCommerce's Payments list shows the description as plain text, so it is a plain-text summary: the docs
+	 * line and the upgrade pitch would run into it there.
 	 */
 	public function test_description_is_a_plain_text_summary(): void {
 		$description = $this->gateway( WC_Gateway_NMI::class )->get_gateway_description();
@@ -66,6 +84,7 @@ class PluginLinksTest extends TestCase {
 		$this->assertStringContainsString( 'credit card', $description );
 		$this->assertSame( strip_tags( $description ), $description );
 		$this->assertStringNotContainsString( 'Upgrade', $description );
+		$this->assertStringNotContainsString( 'documentation', $description );
 		$this->assertMatchesRegularExpression(
 			'/\$this->method_description\s*=\s*\$this->get_gateway_description\(\);/',
 			file_get_contents( WC_NMI_PCI_PLUGIN_PATH . '/includes/class-wc-gateway-nmi.php' )
@@ -73,9 +92,10 @@ class PluginLinksTest extends TestCase {
 	}
 
 	/**
-	 * The settings page shows the upgrade pitch below the description, then leaves the description as it was.
+	 * The settings page shows the docs line and the wallet line (while the extension isn't active) above the
+	 * description and the upgrade pitch below it, then leaves the description as it was.
 	 */
-	public function test_settings_page_adds_the_upgrade_pitch(): void {
+	public function test_settings_page_adds_the_docs_line_wallet_line_and_upgrade_pitch(): void {
 		$gateway                     = $this->gateway( WC_Gateway_NMI::class );
 		$gateway->method_title       = 'NMI';
 		$gateway->method_description = 'NMI description.';
@@ -84,7 +104,7 @@ class PluginLinksTest extends TestCase {
 		$gateway->admin_options();
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( '<h2>NMI</h2>' . WC_NMI_PCI::wallet_line() . 'NMI description.<h3>Upgrade to Enterprise</h3>', $html );
+		$this->assertStringContainsString( '<h2>NMI</h2>' . WC_NMI_PCI::docs_link() . WC_NMI_PCI::wallet_line() . 'NMI description.<h3>Upgrade to Enterprise</h3>', $html );
 		$this->assertStringContainsString( 'https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/', $html );
 		$this->assertSame( 'NMI description.', $gateway->get_method_description() );
 	}
@@ -94,7 +114,7 @@ class PluginLinksTest extends TestCase {
 
 		$this->assertStringContainsString( 'Apple Pay and Google Pay', $html );
 		$this->assertStringContainsString( 'href="' . WC_NMI_PCI::WALLET_URL . '"', $html );
-		$this->assertSame( 1, substr_count( $html, '<a ' ), 'Only the product link until this plugin has docs.' );
+		$this->assertStringContainsString( 'href="' . WC_NMI_PCI::DOCS_URL . 'apple-pay-google-pay/"', $html );
 		$this->assertStringContainsString( 'target="_blank"', $html );
 	}
 
@@ -106,21 +126,5 @@ class PluginLinksTest extends TestCase {
 	public function test_wallet_line_checks_the_extension_main_class_by_default(): void {
 		// The tests don't load the extension's WCAPGP main class.
 		$this->assertSame( WC_NMI_PCI::wallet_line( 'WCAPGP_Not_Installed' ), WC_NMI_PCI::wallet_line() );
-	}
-
-	/**
-	 * The card settings page shows the wallet line above the description while the extension isn't active.
-	 */
-	public function test_card_settings_page_adds_the_wallet_line(): void {
-		$gateway                     = $this->gateway( WC_Gateway_NMI::class );
-		$gateway->method_title       = 'NMI';
-		$gateway->method_description = 'NMI description.';
-
-		ob_start();
-		$gateway->admin_options();
-		$html = ob_get_clean();
-
-		$this->assertStringContainsString( '<h2>NMI</h2>' . WC_NMI_PCI::wallet_line() . 'NMI description.<h3>Upgrade to Enterprise</h3>', $html );
-		$this->assertSame( 'NMI description.', $gateway->get_method_description() );
 	}
 }

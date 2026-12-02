@@ -46,6 +46,9 @@ PCI Compliant NMI payment gateway integration for WooCommerce to accept credit c
 >
 > [Click here](https://pledgedplugins.com/products/nmi-payment-gateway-woocommerce/) for Pricing details.
 
+#### Documentation
+Setup steps, every setting and troubleshooting: [docs.pledgedplugins.com/nmi](https://docs.pledgedplugins.com/nmi/).
+
 #### Requirements
 * Active  [NMI](https://www.nmi.com/)  account.
 * [**WooCommerce**](https://woocommerce.com/)  version 3.3 or later.
@@ -100,6 +103,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Debug log now masks the card number and CVV
 * Requires PHP 7.0 or higher and WordPress 4.7 or higher (the minimum for WooCommerce 3.3)
 * The card settings page links to the Apple Pay and Google Pay for WooCommerce extension while it isn't active
+* Added links to the documentation on the Plugins screen, the settings page and in the readme
 
 = 1.2.12 =
 * Updated compatibility info to WordPress 7.0

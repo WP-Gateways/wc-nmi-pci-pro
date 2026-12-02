@@ -82,4 +82,4 @@ Goal: merchants on this gateway find out they can add Apple Pay and Google Pay. 
 
 ## Before the 2.0.0 release
 
-- [ ] **Docs (required by the release rules).** No docs folder and no `DOCS_URL`. Create its folder in `plugin-docs` from the code (overview, installation, credentials, settings reference, Apple Pay / Google Pay, troubleshooting), add it to `brands.mjs`, `PRODUCTS` in `scripts/settings-check.mjs` and the docs table in the global CLAUDE.md, then add the links: `DOCS_URL`, Documentation in `plugin_row_meta`, the docs line in `admin_options()`, the readme, and a `DocumentationLinksTest`. Pattern: GF NMI Basic (`gravityforms-nmi-gateway`).
+- [ ] **Settings check before release.** Docs are in `plugin-docs` `nmi/` (de1fc66, free edition added to the Pro/Enterprise pages). Before the release, run `npm run settings-check -- nmi` with this plugin active on woosub instead of NMI Pro/Enterprise (they share the `nmi` gateway id), review `git diff settings-snapshots/`, then reactivate the usual NMI plugin. Push the docs with the release.

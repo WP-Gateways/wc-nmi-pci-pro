@@ -76,4 +76,4 @@ Ported from NMI Pro at `0d76173` (before Embedded Checkout) plus Pro's failed-vo
 
 ## Before the 2.0.0 release
 
-- [ ] **Settings check before release.** Docs are in `plugin-docs` `nmi/` (de1fc66, free edition added to the Pro/Enterprise pages). Before the release, run `npm run settings-check -- nmi` with this plugin active on woosub instead of NMI Pro/Enterprise (they share the `nmi` gateway id), review `git diff settings-snapshots/`, then reactivate the usual NMI plugin. Push the docs with the release.
+- [ ] **Push the docs with the release.** The settings check passed on 2026-12-02 (every Free setting documented; the Edition column matches). `plugin-docs` de1fc66 and 0b2a2c9 add the Free edition to `nmi/`; pushing them deploys to the live docs site, so push when 2.0.0 is released, not before. Rerun `npm run settings-check -- nmi` with this plugin active on woosub (instead of NMI Enterprise, which shares the `nmi` gateway id) if any setting changes before then, then `git checkout settings-snapshots/nmi.json` so the snapshot stays on Enterprise.

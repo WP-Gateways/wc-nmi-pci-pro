@@ -75,6 +75,9 @@ That's it! You are ready to accept credit cards with your NMI merchant account n
 
 == Frequently Asked Questions ==
 
+= Does it support Apple Pay and Google Pay? =
+Yes, with our [Apple Pay and Google Pay for WooCommerce](https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/) extension, sold separately. The wallets are charged through your NMI account, for one-time payments. How it works: https://docs.pledgedplugins.com/nmi/apple-pay-google-pay/
+
 = Is SSL Required to use this plugin? =
 A valid SSL certificate is required to ensure your customer credit card details are safe and make your site PCI DSS compliant. This plugin does not store the customer credit card numbers or sensitive information on your website.
 
@@ -102,6 +105,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * The Public Tokenization Key is escaped in the Collect.js script tag
 * Debug log now masks the card number and CVV
 * Requires PHP 7.0 or higher and WordPress 4.7 or higher (the minimum for WooCommerce 3.3)
+* Works with the Apple Pay and Google Pay for WooCommerce extension, sold separately (see the new FAQ entry)
 * The card settings page links to the Apple Pay and Google Pay for WooCommerce extension while it isn't active
 * Added links to the documentation on the Plugins screen, the settings page and in the readme
 

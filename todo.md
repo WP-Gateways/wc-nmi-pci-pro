@@ -74,12 +74,6 @@ Ported from NMI Pro at `0d76173` (before Embedded Checkout) plus Pro's failed-vo
 - [ ] Browser test on the site: classic and block checkout with Collect.js, Direct Post without a key, Apple Pay / Google Pay through the extension, capture/void/refund in the sandbox.
 - [ ] After the PR: update `wc-apple-pay-google-pay/docs/ROADMAP.md` (NMI PCI Pro uses the processor contract).
 
-## Point merchants to the wallet plugin (added 2026-12-02)
-
-Goal: merchants on this gateway find out they can add Apple Pay and Google Pay. Do both with the next release. Product: https://pledgedplugins.com/products/apple-pay-google-pay-woocommerce/ (product 49610, still a draft: check the URL once it's published).
-
-- [ ] **Release notes and readme.** A changelog line in the release that ships the wallet integration ("Works with Apple Pay & Google Pay for WooCommerce, sold separately"), plus a readme FAQ entry "Does it support Apple Pay and Google Pay?" with the product link and the NMI free docs page (see below).
-
 ## Before the 2.0.0 release
 
 - [ ] **Settings check before release.** Docs are in `plugin-docs` `nmi/` (de1fc66, free edition added to the Pro/Enterprise pages). Before the release, run `npm run settings-check -- nmi` with this plugin active on woosub instead of NMI Pro/Enterprise (they share the `nmi` gateway id), review `git diff settings-snapshots/`, then reactivate the usual NMI plugin. Push the docs with the release.

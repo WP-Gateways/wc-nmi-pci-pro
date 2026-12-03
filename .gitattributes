@@ -4,3 +4,13 @@
 /tests export-ignore
 /phpunit.xml export-ignore
 /jest.config.js export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/composer.json export-ignore
+/composer.lock export-ignore
+/.editorconfig export-ignore
+/.eslintrc.js export-ignore
+/.prettierrc.json export-ignore
+/.wp-env.json export-ignore
+/webpack.config.js export-ignore
+/src export-ignore

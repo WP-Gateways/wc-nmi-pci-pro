@@ -605,7 +605,7 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 				'industry'           => 'ecommerce',
 				'payment_details'    => $payment_details,
 				'order_details'      => array(
-					'order_description' => $description,
+					'order_description' => substr( $description, 0, 255 ),
 					'id'                => $order->get_order_number(),
 					'tax'               => $order->get_total_tax(),
 					'shipping'          => $order->get_shipping_total(),

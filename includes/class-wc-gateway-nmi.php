@@ -605,7 +605,7 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 				'industry'           => 'ecommerce',
 				'payment_details'    => $payment_details,
 				'order_details'      => array(
-					'order_description' => substr( $description, 0, 255 ),
+					'order_description' => $description,
 					'id'                => $order->get_order_number(),
 					'tax'               => $order->get_total_tax(),
 					'shipping'          => $order->get_shipping_total(),
@@ -919,6 +919,11 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			}
 		}
 
+		// NMI rejects an order description over 255 bytes, which line items on a large order can reach.
+		if ( isset( $args['order_details']['order_description'] ) ) {
+			$args['order_details']['order_description'] = $this->limit_bytes( $args['order_details']['order_description'], 255 );
+		}
+
 		// Setting custom timeout for the HTTP request
 		add_filter( 'http_request_timeout', array( $this, 'http_request_timeout' ), 9999 );
 
@@ -1087,6 +1092,31 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 		$this->log( 'Success: ' . wp_strip_all_tags( $refund_message ) );
 		return true;
+	}
+
+	/**
+	 * Cut a string to at most $bytes bytes without splitting a UTF-8 character: NMI counts the bytes of text
+	 * fields, and json_encode() fails on a broken character.
+	 *
+	 * @param string $value
+	 * @param int    $bytes
+	 *
+	 * @return string
+	 */
+	public function limit_bytes( $value, $bytes ) {
+		$value = (string) $value;
+		if ( strlen( $value ) <= $bytes ) {
+			return $value;
+		}
+
+		$value = substr( $value, 0, $bytes );
+
+		// A UTF-8 character is up to 4 bytes, so at most 3 trailing bytes belong to a cut one.
+		for ( $i = 0; $i < 3 && ! preg_match( '//u', $value ); $i++ ) {
+			$value = substr( $value, 0, -1 );
+		}
+
+		return $value;
 	}
 
     public function http_request_timeout( $timeout_value ) {

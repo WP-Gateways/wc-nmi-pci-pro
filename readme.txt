@@ -103,6 +103,9 @@ A valid SSL certificate is required to ensure your customer credit card details 
 
 == Changelog ==
 
+= 2.0.1 =
+* Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
+
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.
 * Upgrade notice: if you have custom code on the `wc_nmi_request_args` filter, move it to `wc_nmi_v5_request_args( $args, $order, $endpoint )`, which uses the nested v5 fields (endpoint: sale, auth, capture, void, refund). An admin notice is shown while code still hooks the old filter.

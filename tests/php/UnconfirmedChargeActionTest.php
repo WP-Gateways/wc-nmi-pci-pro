@@ -17,6 +17,9 @@ class UnconfirmedChargeActionTest extends TestCase {
 		$order = new FakeOrder();
 		$order->meta['_nmi_unconfirmed_charge']       = time() - 3600;
 		$order->meta['_nmi_unconfirmed_charge_email'] = array( 'buyer@example.com' );
+		$order->meta['_nmi_unconfirmed_charge_order_id'] = array( '20091' );
+		$order->meta['_nmi_unconfirmed_charge_erased']   = 1;
+		$order->saved_meta = $order->meta;
 		return $order;
 	}
 
@@ -52,6 +55,8 @@ class UnconfirmedChargeActionTest extends TestCase {
 
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_email', $order->saved_meta );
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_erased', $order->saved_meta );
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_order_id', $order->saved_meta );
 		$this->assertCount( 1, $order->notes );
 	}
 

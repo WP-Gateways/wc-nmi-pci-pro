@@ -177,6 +177,10 @@ class WC_NMI_Privacy extends WC_Abstract_Privacy {
 		// charged twice.
 		$attempt_emails = $order->get_meta( '_nmi_unconfirmed_charge_email' );
 		$order->delete_meta_data( '_nmi_unconfirmed_charge_email' );
+		if ( $attempt_emails && $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			// Without them an earlier sale can't be told from another customer's: the next charge waits for the merchant.
+			$order->update_meta_data( '_nmi_unconfirmed_charge_erased', 1 );
+		}
 
 		if ( empty( $nmi_charge_id ) && empty( $attempt_emails ) ) {
 			return array( false, false, array() );

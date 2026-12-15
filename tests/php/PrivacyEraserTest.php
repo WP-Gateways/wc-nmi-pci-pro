@@ -49,6 +49,7 @@ class PrivacyEraserTest extends TestCase {
 		$this->assertTrue( $removed );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_email', $order->saved_meta );
 		$this->assertSame( 1700000000, $order->saved_meta['_nmi_unconfirmed_charge'] );
+		$this->assertSame( 1, $order->saved_meta['_nmi_unconfirmed_charge_erased'], 'The next charge waits for the merchant: the erased emails can no longer pick out its earlier sale.' );
 	}
 
 	public function test_a_paid_orders_charge_id_is_still_erased(): void {

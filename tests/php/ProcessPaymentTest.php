@@ -534,4 +534,20 @@ class ProcessPaymentTest extends TestCase {
 
 		$this->assertSame( 'failed', $this->order->status );
 	}
+
+	public function test_an_unclear_attempt_does_not_fail_an_order_another_request_authorized_meanwhile(): void {
+		// With capture off, the reload records the authorization and puts the order on hold.
+		$this->post_collect_js_token();
+		$held         = new FakeOrder();
+		$held->status = 'on-hold';
+		$held->set_transaction_id( '12933150822' );
+		Functions\when( 'wc_get_order' )->alias( function () use ( $held ) {
+			return $this->nmi_requests ? $held : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'pending', $this->order->status, 'The held order is not saved as Failed.' );
+	}
 }

@@ -417,7 +417,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @param WC_Order $order
 	 * @return WC_Order
 	 */
-	protected static function reload( $order ) {
+	public static function reload( $order ) {
 		if ( function_exists( 'clean_post_cache' ) ) {
 			clean_post_cache( $order->get_id() );
 		}

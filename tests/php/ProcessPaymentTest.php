@@ -526,6 +526,26 @@ class ProcessPaymentTest extends TestCase {
 		$this->assertSame( 'pending', $this->order->status, 'The paid order is not saved as Failed.' );
 	}
 
+	public function test_the_paid_check_reads_the_order_as_saved_not_as_cached(): void {
+		// Another request recorded this attempt's sale after this one timed out, but this request's cached copy
+		// of the order still shows it unpaid until the caches are cleared.
+		$this->post_collect_js_token();
+		$paid         = new FakeOrder();
+		$paid->status = 'processing';
+		$cleaned      = false;
+		Functions\when( 'clean_post_cache' )->alias( function () use ( &$cleaned ) {
+			$cleaned = (bool) $this->nmi_requests;
+		} );
+		Functions\when( 'wc_get_order' )->alias( function () use ( $paid, &$cleaned ) {
+			return $cleaned ? $paid : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'pending', $this->order->status, 'The paid order is not saved as Failed.' );
+	}
+
 	public function test_an_unclear_attempt_fails_an_unpaid_order(): void {
 		$this->post_collect_js_token();
 		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );

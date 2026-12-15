@@ -42,6 +42,21 @@ class WC_NMI_PCI_Duplicate_Sale {
 	const LOCK_SECONDS = 300;
 
 	/**
+	 * The charge locks this request holds: lock name => the value it wrote, so it only ever releases its own lock
+	 * (not one another request took over after LOCK_SECONDS).
+	 *
+	 * @var array
+	 */
+	protected static $held = array();
+
+	/**
+	 * Locks of paid orders, released when the request ends: the caller saves the charge ID after recover().
+	 *
+	 * @var array
+	 */
+	protected static $release_at_end = array();
+
+	/**
 	 * Hooks the order action that clears the flag.
 	 */
 	public static function init() {
@@ -75,12 +90,17 @@ class WC_NMI_PCI_Duplicate_Sale {
 		if ( ! current_user_can( 'edit_shop_orders' ) || ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
 			return;
 		}
+		// The flag is also set while a charge is on its way to NMI: clearing it then would let another charge through.
+		if ( ! self::lock( $order ) ) {
+			$order->add_order_note( __( 'A payment for this order is being processed right now, so NMI was not allowed to charge it again. Check the order again in a few minutes.', 'wc-nmi' ), 0, true );
+			return;
+		}
 		foreach ( self::FLAG_KEYS as $key ) {
 			$order->delete_meta_data( $key );
 		}
-		self::unlock( $order );
 		$order->add_order_note( __( 'NMI is allowed to charge this order again. Its next payment is charged without checking the earlier attempt that got no clear answer.', 'wc-nmi' ), 0, true );
 		$order->save();
+		self::unlock( $order );
 	}
 
 	/**
@@ -129,6 +149,26 @@ class WC_NMI_PCI_Duplicate_Sale {
 			$gateway->log( sprintf( 'Info: order %s has a charge still waiting for NMI; not charging again.', $order->get_order_number() ) );
 
 			return new WP_Error( 'charge_in_progress', __( 'A payment for this order is still being processed. Please wait a few minutes, then check your order before trying again.', 'wc-nmi' ) );
+		}
+
+		// The order was loaded before the lock was taken: another request may have paid or flagged it since.
+		$current = self::reload( $order );
+		if ( $current !== $order ) {
+			if ( ( $current->is_paid() && ! $order->is_paid() ) || (string) $current->get_transaction_id() !== (string) $order->get_transaction_id() ) {
+				self::unlock( $order );
+				$gateway->log( sprintf( 'Info: order %s was paid by another request; not charging again.', $order->get_order_number() ) );
+
+				return new WP_Error( 'paid_elsewhere', __( 'This order has already been paid. Please check your order before trying again.', 'wc-nmi' ) );
+			}
+			// The flag as saved now, with the emails and order IDs of attempts other requests made since.
+			foreach ( self::FLAG_KEYS as $key ) {
+				$value = $current->get_meta( $key );
+				if ( '' === $value || array() === $value ) {
+					$order->delete_meta_data( $key );
+				} else {
+					$order->update_meta_data( $key, $value );
+				}
+			}
 		}
 
 		if ( ! $flagged = (int) $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
@@ -230,23 +270,24 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @param array          $request  The charge's arguments.
 	 */
 	protected static function remember_outcome( $order, $response, $request ) {
-		// The charge has its answer: another one for the order can be looked up.
-		self::unlock( $order );
-
 		if ( is_wp_error( $response ) ? self::charge_was_refused( $response ) : self::is_payment( $response ) ) {
 			foreach ( self::FLAG_KEYS as $key ) {
 				$order->delete_meta_data( $key );
 			}
-			if ( is_wp_error( $response ) ) {
-				$order->save();
+			if ( ! is_wp_error( $response ) ) {
+				// Held until the request ends, by when the caller has saved the charge ID: until then the order still
+				// looks unpaid to another request.
+				self::$release_at_end[] = self::lock_name( $order );
+				add_action( 'shutdown', array( __CLASS__, 'release_held' ) );
+				return;
 			}
-			return;
-		}
-
-		if ( ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+		} elseif ( ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
 			self::flag( $order, $request );
 		}
 		$order->save();
+
+		// Saved: another charge for the order can now be looked up.
+		self::unlock( $order );
 	}
 
 	/**
@@ -274,8 +315,11 @@ class WC_NMI_PCI_Duplicate_Sale {
 		$name = self::lock_name( $order );
 
 		for ( $try = 0; $try < 2; $try++ ) {
-			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, (string) time() ) );
+			// The time it was taken, and a value of this request's own.
+			$value = time() . ':' . bin2hex( random_bytes( 8 ) );
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, $value ) );
 			if ( 1 === (int) $wpdb->rows_affected ) {
+				self::$held[ $name ] = $value;
 				return true;
 			}
 
@@ -296,8 +340,59 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @param WC_Order $order
 	 */
 	protected static function unlock( $order ) {
+		self::release( self::lock_name( $order ) );
+	}
+
+	/**
+	 * Releases a lock this request holds, and only if it still holds it.
+	 *
+	 * @param string $name
+	 */
+	protected static function release( $name ) {
 		global $wpdb;
-		$wpdb->delete( $wpdb->options, array( 'option_name' => self::lock_name( $order ) ) );
+		if ( isset( self::$held[ $name ] ) ) {
+			$wpdb->delete( $wpdb->options, array( 'option_name' => $name, 'option_value' => self::$held[ $name ] ) );
+			unset( self::$held[ $name ] );
+		}
+	}
+
+	/**
+	 * Releases the locks of the orders this request paid. Hooked to shutdown.
+	 */
+	public static function release_held() {
+		foreach ( self::$release_at_end as $name ) {
+			self::release( $name );
+		}
+		self::$release_at_end = array();
+	}
+
+	/**
+	 * Whether a charge wasn't sent because another request is charging the order, or has paid it. That request's
+	 * charge decides the order, so it isn't failed.
+	 *
+	 * @param mixed $response
+	 * @return bool
+	 */
+	public static function is_other_request( $response ) {
+		return is_wp_error( $response ) && in_array( $response->get_error_code(), array( 'charge_in_progress', 'paid_elsewhere' ), true );
+	}
+
+	/**
+	 * The order as saved now, not as the caller loaded it.
+	 *
+	 * @param WC_Order $order
+	 * @return WC_Order
+	 */
+	protected static function reload( $order ) {
+		if ( function_exists( 'clean_post_cache' ) ) {
+			clean_post_cache( $order->get_id() );
+		}
+		if ( function_exists( 'wc_get_container' ) && class_exists( '\Automattic\WooCommerce\Caches\OrderCache' ) ) {
+			wc_get_container()->get( \Automattic\WooCommerce\Caches\OrderCache::class )->remove( $order->get_id() );
+		}
+		$current = wc_get_order( $order->get_id() );
+
+		return $current ? $current : $order;
 	}
 
 	/**
@@ -327,7 +422,12 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @return string[]
 	 */
 	protected static function attempt_order_ids( $order, $request ) {
-		$ids = array_merge( (array) $order->get_meta( '_nmi_unconfirmed_charge_order_id' ), array( self::get_nmi_order_id( $order, $request ) ) );
+		$saved = (array) $order->get_meta( '_nmi_unconfirmed_charge_order_id' );
+		// Flagged before the order IDs were kept (4.0.0): those charges were sent with the order number.
+		if ( ! array_filter( $saved, 'strlen' ) ) {
+			$saved[] = $order->get_order_number();
+		}
+		$ids = array_merge( $saved, array( self::get_nmi_order_id( $order, $request ) ) );
 
 		return array_values( array_unique( array_filter( array_map( 'strval', $ids ), 'strlen' ) ) );
 	}

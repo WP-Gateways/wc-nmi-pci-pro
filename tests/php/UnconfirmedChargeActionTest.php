@@ -50,7 +50,7 @@ class UnconfirmedChargeActionTest extends TestCase {
 	public function test_the_action_clears_the_flag_and_notes_it(): void {
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$order = $this->flagged_order();
-		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] = (string) time();
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] = (string) ( time() - 600 );
 
 		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
 
@@ -60,6 +60,32 @@ class UnconfirmedChargeActionTest extends TestCase {
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_erased', $order->saved_meta );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_order_id', $order->saved_meta );
 		$this->assertCount( 1, $order->notes );
+	}
+
+	public function test_the_action_waits_while_a_charge_is_on_its_way_to_nmi(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$order = $this->flagged_order();
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] = (string) time();
+
+		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
+
+		$this->assertNotEmpty( $order->get_meta( '_nmi_unconfirmed_charge' ) );
+		$this->assertArrayHasKey( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
+		$this->assertStringContainsString( 'being processed', implode( ' ', $order->notes ) );
+	}
+
+	public function test_the_action_holds_the_charge_lock_while_it_clears_the_flag(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$order = $this->flagged_order();
+		$held  = array();
+		$order->on_save = function () use ( &$held, $order ) {
+			$held[] = array_key_exists( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
+		};
+
+		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
+
+		$this->assertSame( array( true ), $held, 'No charge can start between the check and the save.' );
+		$this->assertSame( array(), $this->wpdb->rows );
 	}
 
 	public function test_a_user_who_cannot_edit_orders_cannot_clear_the_flag(): void {

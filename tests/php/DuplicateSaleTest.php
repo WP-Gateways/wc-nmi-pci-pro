@@ -665,13 +665,16 @@ class DuplicateSaleTest extends TestCase {
 	}
 
 	public function test_a_flagged_order_is_looked_up_by_the_order_id_sent_to_nmi(): void {
-		$this->fake_nmi( $this->query_response( $this->transaction( array( 'order_id' => 'WEB-' . self::ORDER_NUMBER ) ) ) );
+		$this->fake_nmi( $this->query_response(), $this->query_response( $this->transaction( array( 'order_id' => 'WEB-' . self::ORDER_NUMBER ) ) ) );
 		$order = $this->order();
 		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
 
 		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00', 'order_details' => array( 'id' => 'WEB-' . self::ORDER_NUMBER ) ) );
 
-		$this->assertSame( 'WEB-' . self::ORDER_NUMBER, $this->nmi_requests[0]['body']['order_id'] );
+		// No attempt order IDs saved: the order number is looked up too.
+		$this->assertSame( array( self::ORDER_NUMBER, 'WEB-' . self::ORDER_NUMBER ), array_map( function ( $request ) {
+			return $request['body']['order_id'];
+		}, $this->nmi_requests ) );
 		$this->assertSame( '12933150822', $response['id'] );
 	}
 
@@ -792,24 +795,162 @@ class DuplicateSaleTest extends TestCase {
 		$this->assertSame( array(), $this->wpdb->rows );
 	}
 
-	public function test_the_lock_is_released_when_the_earlier_sale_is_used(): void {
+	public function test_the_lock_is_released_at_the_end_of_the_request_when_the_earlier_sale_is_used(): void {
 		$this->fake_nmi( $this->query_response( $this->transaction() ) );
 		$order = $this->order();
 		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
 
 		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
 
+		// Used as this request's payment: held until the caller has saved it.
+		$this->assertArrayHasKey( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
+		WC_NMI_PCI_Duplicate_Sale::release_held();
 		$this->assertSame( array(), $this->wpdb->rows );
 	}
 
-	public function test_the_lock_is_held_from_the_check_until_the_charge_has_its_answer(): void {
+	public function test_the_lock_is_held_from_the_check_until_an_unclear_charge_has_its_answer(): void {
 		$this->fake_nmi();
 		$order = $this->order();
 
 		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
 		$this->assertArrayHasKey( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
 
-		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), $this->nmi_transaction(), $order, 'sale', array( 'amount' => '10.00' ) );
+		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), $this->timed_out(), $order, 'sale', array( 'amount' => '10.00' ) );
 		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_after_a_payment_the_lock_is_held_until_the_request_ends(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), $this->nmi_transaction(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		// The caller saves the charge ID after recover(): until then another request must not charge.
+		$this->assertArrayHasKey( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
+		$this->assertNotFalse( has_action( 'shutdown', array( WC_NMI_PCI_Duplicate_Sale::class, 'release_held' ) ) );
+
+		WC_NMI_PCI_Duplicate_Sale::release_held();
+		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_an_order_paid_by_another_request_since_it_was_loaded_is_not_charged(): void {
+		$this->fake_nmi();
+		$stale                  = $this->order();
+		$current                = clone $stale;
+		$current->transaction_id = '12933150822';
+		$current->status         = 'processing';
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $stale, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $response );
+		$this->assertTrue( WC_NMI_PCI_Duplicate_Sale::is_other_request( $response ) );
+		$this->assertSame( array(), $this->nmi_requests );
+		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_a_flag_another_request_saved_since_the_order_was_loaded_is_looked_up(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction() ) );
+		$stale   = $this->order();
+		$current = clone $stale;
+		$current->meta['_nmi_unconfirmed_charge']          = time() - 10;
+		$current->meta['_nmi_unconfirmed_charge_email']    = array( '' );
+		$current->meta['_nmi_unconfirmed_charge_order_id'] = array( self::ORDER_NUMBER );
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $stale, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( '12933150822', $response['id'], 'The other request\'s sale is used, not charged again.' );
+	}
+
+	public function test_an_older_request_does_not_release_a_newer_requests_lock(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+		// This request ran past LOCK_SECONDS and another took the lock over.
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] = time() . ':newer';
+
+		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), $this->timed_out(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( time() . ':newer', $this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] );
+	}
+
+	private function record_lock_at_each_save( FakeOrder $order, array &$held ): void {
+		$order->on_save = function () use ( &$held, $order ) {
+			$held[] = array_key_exists( 'wc_nmi_charge_lock_' . $order->get_id(), $this->wpdb->rows );
+		};
+	}
+
+	public function test_attempt_details_another_request_saved_are_used_when_both_copies_are_flagged(): void {
+		$this->fake_nmi( $this->query_response(), $this->query_response( $this->transaction( array( 'order_id' => 'B-' . self::ORDER_NUMBER ) ) ) );
+		$stale = $this->order();
+		$stale->meta['_nmi_unconfirmed_charge']          = time() - 3600;
+		$stale->meta['_nmi_unconfirmed_charge_order_id'] = array( 'A-' . self::ORDER_NUMBER );
+		$current = clone $stale;
+		// Another request charged under another reference since, and timed out.
+		$current->meta['_nmi_unconfirmed_charge_order_id'] = array( 'A-' . self::ORDER_NUMBER, 'B-' . self::ORDER_NUMBER );
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $stale, 'sale', array( 'amount' => '10.00', 'order_details' => array( 'id' => 'A-' . self::ORDER_NUMBER ) ) );
+
+		$this->assertSame( array( 'A-' . self::ORDER_NUMBER, 'B-' . self::ORDER_NUMBER ), array_map( function ( $request ) {
+			return $request['body']['order_id'];
+		}, $this->nmi_requests ) );
+		$this->assertSame( '12933150822', $response['id'] );
+	}
+
+	public function test_an_erased_marker_another_request_saved_is_used(): void {
+		$this->fake_nmi();
+		$stale = $this->order();
+		$stale->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+		$current = clone $stale;
+		$current->meta['_nmi_unconfirmed_charge_erased'] = 1;
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $stale, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code() );
+		$this->assertSame( array(), $this->nmi_requests );
+	}
+
+	public function test_a_refusal_is_saved_before_the_lock_is_released(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+		$held = array();
+		$this->record_lock_at_each_save( $order, $held );
+
+		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), new WP_Error( 'decline_response', 'Declined' ), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( array( true ), $held );
+		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_an_unclear_answer_is_saved_before_the_lock_is_released(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+		$held = array();
+		$this->record_lock_at_each_save( $order, $held );
+
+		WC_NMI_PCI_Duplicate_Sale::recover( $this->card_gateway(), $this->timed_out(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( array( true ), $held );
+		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_an_order_flagged_before_attempt_order_ids_were_kept_is_looked_up_by_its_number_too(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction() ), $this->query_response() );
+		$order = $this->order();
+		// Flagged by 4.0.0, which kept no order IDs; a filter now sends another reference.
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00', 'order_details' => array( 'id' => 'X-' . self::ORDER_NUMBER ) ) );
+
+		$this->assertContains( self::ORDER_NUMBER, array_map( function ( $request ) {
+			return $request['body']['order_id'];
+		}, $this->nmi_requests ) );
+		$this->assertSame( '12933150822', $response['id'] );
 	}
 }

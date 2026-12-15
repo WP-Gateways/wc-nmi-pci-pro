@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-15T18:35:29+00:00\n"
+"POT-Creation-Date: 2026-12-15T20:15:21+00:00\n"
 "Project-Id-Version: Secure PCI Gateway for NMI and WooCommerce 2.0.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-nmi-gateway-pci-woocommerce\n"
 "X-Domain: wc-nmi\n"
@@ -506,43 +506,51 @@ msgctxt "Name of credit card"
 msgid "Discover"
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:64
+#: includes/class-wc-nmi-pci-duplicate-sale.php:79
 msgid "Allow NMI to charge this order again"
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:82
+#: includes/class-wc-nmi-pci-duplicate-sale.php:95
+msgid "A payment for this order is being processed right now, so NMI was not allowed to charge it again. Check the order again in a few minutes."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:101
 msgid "NMI is allowed to charge this order again. Its next payment is charged without checking the earlier attempt that got no clear answer."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:92
+#: includes/class-wc-nmi-pci-duplicate-sale.php:112
 msgid "If no payment went through, choose \"Allow NMI to charge this order again\" in the order actions."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:131
+#: includes/class-wc-nmi-pci-duplicate-sale.php:151
 msgid "A payment for this order is still being processed. Please wait a few minutes, then check your order before trying again."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:178
+#: includes/class-wc-nmi-pci-duplicate-sale.php:161
+msgid "This order has already been paid. Please check your order before trying again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:218
 #, php-format
 msgid "An earlier payment attempt for order number %s got no clear answer from NMI, and it could not be checked now, so the customer was not charged again. Check this order number in NMI."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:183
-#: includes/class-wc-nmi-pci-duplicate-sale.php:448
+#: includes/class-wc-nmi-pci-duplicate-sale.php:223
+#: includes/class-wc-nmi-pci-duplicate-sale.php:548
 msgid "This payment may already have gone through. Please check with the store before trying again."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:187
+#: includes/class-wc-nmi-pci-duplicate-sale.php:227
 #, php-format
 msgid "An earlier payment attempt for this order got no clear answer from NMI. It was approved (Charge ID: %s), so it is used for this order instead of charging again."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:445
+#: includes/class-wc-nmi-pci-duplicate-sale.php:545
 #, php-format
 msgid "NMI refused this payment as a duplicate of an earlier one for order number %s, and no single approved payment matching it was found. Check this order number in NMI before charging the customer again."
 msgstr ""
 
-#: includes/class-wc-nmi-pci-duplicate-sale.php:452
+#: includes/class-wc-nmi-pci-duplicate-sale.php:552
 #, php-format
 msgid "NMI refused this payment as a duplicate of an earlier one for this order. The earlier payment (Charge ID: %s) was approved, so it is used for this order."
 msgstr ""

@@ -169,7 +169,17 @@ class FakeOrder {
 		unset( $this->meta[ $key ] );
 	}
 
+	/**
+	 * Called on each save(), to see what else was true at that moment (such as a lock row).
+	 *
+	 * @var callable|null
+	 */
+	public $on_save = null;
+
 	public function save() {
+		if ( $this->on_save ) {
+			call_user_func( $this->on_save, $this );
+		}
 		$this->save_count++;
 		$this->saved_meta = $this->meta;
 		return $this->id;

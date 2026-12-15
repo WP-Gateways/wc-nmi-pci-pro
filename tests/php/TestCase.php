@@ -27,6 +27,16 @@ abstract class TestCase extends PHPUnitTestCase {
 
 		// The charge lock's options table.
 		$GLOBALS['wpdb'] = $this->wpdb = new Fakes\FakeWpdb();
+		// The charge locks a request holds are kept in static properties.
+		if ( class_exists( 'WC_NMI_PCI_Duplicate_Sale', false ) ) {
+			foreach ( array( 'held', 'release_at_end' ) as $property ) {
+				$held = new \ReflectionProperty( 'WC_NMI_PCI_Duplicate_Sale', $property );
+				$held->setAccessible( true );
+				$held->setValue( null, array() );
+			}
+		}
+		// The order as saved: tests that care return another copy.
+		Monkey\Functions\when( 'wc_get_order' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {

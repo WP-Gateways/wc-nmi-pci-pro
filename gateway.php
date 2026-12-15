@@ -3,7 +3,7 @@
 Plugin Name: Secure PCI Gateway for NMI and WooCommerce
 Plugin URI: https://github.com/WP-Gateways/wc-nmi-pci-pro
 Description: A PCI compliant payment gateway for NMI. An NMI account and a server with cURL, SSL support, and a valid SSL certificate is required (for security reasons) for this gateway to function. Requires WC 3.3+
-Version: 2.0.0
+Version: 2.0.1
 Author: Pledged Plugins
 Author URI: https://pledgedplugins.com
 Text Domain: wc-nmi
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WC_NMI_PCI_VERSION', '2.0.0' );
+define( 'WC_NMI_PCI_VERSION', '2.0.1' );
 define( 'WC_NMI_PCI_TEMPLATE_PATH', untrailingslashit( plugin_dir_path( __FILE__ ) ) . '/templates/' );
 define( 'WC_NMI_PCI_PLUGIN_PATH', untrailingslashit( plugin_dir_path( __FILE__ ) ) );
 define( 'WC_NMI_PCI_PLUGIN_URL', untrailingslashit( plugins_url( basename( plugin_dir_path( __FILE__ ) ), basename( __FILE__ ) ) ) );
@@ -179,6 +179,8 @@ class WC_NMI_PCI {
 			require_once( dirname( __FILE__ ) . '/includes/class-wc-nmi-privacy.php' );
 		}
 
+        include_once( dirname( __FILE__ ) . '/includes/class-wc-nmi-pci-duplicate-sale.php' );
+        WC_NMI_PCI_Duplicate_Sale::init();
         include_once( dirname( __FILE__ ) . '/includes/class-wc-gateway-nmi.php' );
 
 		// Hooked once here: the gateway can be constructed several times per request.
@@ -387,7 +389,8 @@ class WC_NMI_PCI {
 	public function capture_payment( $order_id, $order, $status_transition = array() ) {
 
 		if ( $order->get_payment_method() == 'nmi' ) {
-			$charge   = $order->get_meta( '_nmi_charge_id' );
+			// The privacy eraser removes the charge ID; the transaction ID is the same charge.
+			$charge   = $order->get_meta( '_nmi_charge_id' ) ? $order->get_meta( '_nmi_charge_id' ) : $order->get_transaction_id();
 			$captured = $order->get_meta( '_nmi_charge_captured' );
 
 			$gateway = $this->get_gateway();
@@ -466,9 +469,9 @@ class WC_NMI_PCI {
 				}
 
 				if ( is_wp_error( $response ) ) {
-					$order->add_order_note( __( 'Unable to refund charge!', 'wc-nmi' ) . ' ' . $response->get_error_message() );
+					$order->add_order_note( __( 'Unable to void charge!', 'wc-nmi' ) . ' ' . $response->get_error_message() );
 				} else {
-					$cancel_message = sprintf( __( 'NMI charge refunded (Charge ID: %s).', 'wc-nmi' ), $response['id'] );
+					$cancel_message = sprintf( __( 'NMI charge voided (Charge ID: %s).', 'wc-nmi' ), $response['id'] );
 					$order->add_order_note( $cancel_message );
 					$gateway->log( "Success: $cancel_message" );
 

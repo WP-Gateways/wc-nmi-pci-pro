@@ -646,7 +646,13 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			$payment_args = apply_filters( 'wc_nmi_v5_request_args', $payment_args, $order, $trans_type );
 
-			$response = $this->nmi_request( "POST:{$trans_type}", $payment_args );
+			// An earlier attempt for this order that got no clear answer is looked up first, so it isn't charged twice.
+			$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this, $order, $trans_type, $payment_args );
+			if ( null === $response ) {
+				$response = $this->nmi_request( "POST:{$trans_type}", $payment_args );
+				// A sale refused as a duplicate of an earlier one may have gone through: use that one if it did.
+				$response = WC_NMI_PCI_Duplicate_Sale::recover( $this, $response, $order, $trans_type, $payment_args );
+			}
 
 			if ( is_wp_error( $response ) ) {
 				throw new Exception( $response->get_error_message() );
@@ -740,7 +746,13 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			do_action( 'wc_gateway_nmi_process_payment_error', $e, $order );
 
-			$order->update_status( 'failed' );
+			// Another request (a reload) may have found this attempt's sale in NMI and recorded it meanwhile: paid, or
+			// on hold with an authorization. Or its own charge is still on its way to NMI and may pay the order.
+			$current     = wc_get_order( $order->get_id() );
+			$other_owner = WC_NMI_PCI_Duplicate_Sale::is_other_request( $response );
+			if ( ! $other_owner && ( ! $current || ( ! $current->is_paid() && '' === (string) $current->get_transaction_id() ) ) ) {
+				$order->update_status( 'failed' );
+			}
 
 			return array(
 				'result'   => 'fail',
@@ -919,6 +931,11 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			}
 		}
 
+		// NMI rejects an order description over 255 bytes, which line items on a large order can reach.
+		if ( isset( $args['order_details']['order_description'] ) ) {
+			$args['order_details']['order_description'] = $this->limit_bytes( $args['order_details']['order_description'], 255 );
+		}
+
 		// Setting custom timeout for the HTTP request
 		add_filter( 'http_request_timeout', array( $this, 'http_request_timeout' ), 9999 );
 
@@ -1087,6 +1104,31 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 		$this->log( 'Success: ' . wp_strip_all_tags( $refund_message ) );
 		return true;
+	}
+
+	/**
+	 * Cut a string to at most $bytes bytes without splitting a UTF-8 character: NMI counts the bytes of text
+	 * fields, and json_encode() fails on a broken character.
+	 *
+	 * @param string $value
+	 * @param int    $bytes
+	 *
+	 * @return string
+	 */
+	public function limit_bytes( $value, $bytes ) {
+		$value = (string) $value;
+		if ( strlen( $value ) <= $bytes ) {
+			return $value;
+		}
+
+		$value = substr( $value, 0, $bytes );
+
+		// A UTF-8 character is up to 4 bytes, so at most 3 trailing bytes belong to a cut one.
+		for ( $i = 0; $i < 3 && ! preg_match( '//u', $value ); $i++ ) {
+			$value = substr( $value, 0, -1 );
+		}
+
+		return $value;
 	}
 
     public function http_request_timeout( $timeout_value ) {

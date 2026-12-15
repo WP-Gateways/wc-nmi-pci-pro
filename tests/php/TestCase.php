@@ -11,6 +11,11 @@ use ReflectionMethod;
  */
 abstract class TestCase extends PHPUnitTestCase {
 
+	/**
+	 * @var Fakes\FakeWpdb
+	 */
+	protected $wpdb;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -19,6 +24,19 @@ abstract class TestCase extends PHPUnitTestCase {
 
 		$_POST = array();
 		$_GET  = array();
+
+		// The charge lock's options table.
+		$GLOBALS['wpdb'] = $this->wpdb = new Fakes\FakeWpdb();
+		// The charge locks a request holds are kept in static properties.
+		if ( class_exists( 'WC_NMI_PCI_Duplicate_Sale', false ) ) {
+			foreach ( array( 'held', 'release_at_end' ) as $property ) {
+				$held = new \ReflectionProperty( 'WC_NMI_PCI_Duplicate_Sale', $property );
+				$held->setAccessible( true );
+				$held->setValue( null, array() );
+			}
+		}
+		// The order as saved: tests that care return another copy.
+		Monkey\Functions\when( 'wc_get_order' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
@@ -69,7 +87,8 @@ abstract class TestCase extends PHPUnitTestCase {
 				'method'   => $args['method'] ?? 'GET',
 				'headers'  => $args['headers'] ?? array(),
 				'raw_body' => $args['body'] ?? null,
-				'body'     => isset( $args['body'] ) ? json_decode( $args['body'], true ) : null,
+				// JSON for the v5 API; query.php takes form fields (an array).
+				'body'     => isset( $args['body'] ) ? ( is_array( $args['body'] ) ? $args['body'] : json_decode( $args['body'], true ) ) : null,
 			);
 
 			$response = $responses ? array_shift( $responses ) : array( 200, '{}' );

@@ -18,7 +18,7 @@ class VersionTest extends TestCase {
 	public function test_the_version_is_the_same_everywhere(): void {
 		$version = $this->header( 'gateway.php', 'Version' );
 
-		$this->assertSame( '2.0.0', $version );
+		$this->assertSame( '2.0.1', $version );
 		$this->assertSame( $version, WC_NMI_PCI_VERSION );
 		$this->assertSame( $version, json_decode( $this->file( 'package.json' ), true )['version'] );
 		$this->assertSame( $version, json_decode( $this->file( 'block.json' ), true )['version'] );

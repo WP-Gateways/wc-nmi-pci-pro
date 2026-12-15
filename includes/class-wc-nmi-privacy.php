@@ -173,7 +173,16 @@ class WC_NMI_Privacy extends WC_Abstract_Privacy {
 			return array( false, true, array( sprintf( __( 'Order ID %d is less than set retention days. Personal data retained. (NMI)', 'wc-nmi' ), $order->get_id() ) ) );
 		}
 
-		if ( empty( $nmi_charge_id ) ) {
+		// The billing emails a flagged order's charges were sent with. The flag itself stays, so the order still isn't
+		// charged twice.
+		$attempt_emails = $order->get_meta( '_nmi_unconfirmed_charge_email' );
+		$order->delete_meta_data( '_nmi_unconfirmed_charge_email' );
+		if ( $attempt_emails && $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			// Without them an earlier sale can't be told from another customer's: the next charge waits for the merchant.
+			$order->update_meta_data( '_nmi_unconfirmed_charge_erased', 1 );
+		}
+
+		if ( empty( $nmi_charge_id ) && empty( $attempt_emails ) ) {
 			return array( false, false, array() );
 		}
 
@@ -190,7 +199,9 @@ class WC_NMI_Privacy extends WC_Abstract_Privacy {
 	public function is_retention_expired( $created_date ) {
 		$retention  = wc_parse_relative_date_option( get_option( 'woocommerce_gateway_nmi_retention' ) );
 		$is_expired = false;
-		$time_span  = time() - strtotime( $created_date );
+		// maybe_handle_order() passes a timestamp; strtotime() of one is false, which made every order count as expired.
+		$created    = is_numeric( $created_date ) ? (int) $created_date : strtotime( (string) $created_date );
+		$time_span  = time() - (int) $created;
 
 		if ( empty( $retention['number'] ) || empty( $created_date ) ) {
 			return false;

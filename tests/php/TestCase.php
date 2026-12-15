@@ -69,7 +69,8 @@ abstract class TestCase extends PHPUnitTestCase {
 				'method'   => $args['method'] ?? 'GET',
 				'headers'  => $args['headers'] ?? array(),
 				'raw_body' => $args['body'] ?? null,
-				'body'     => isset( $args['body'] ) ? json_decode( $args['body'], true ) : null,
+				// JSON for the v5 API; query.php takes form fields (an array).
+				'body'     => isset( $args['body'] ) ? ( is_array( $args['body'] ) ? $args['body'] : json_decode( $args['body'], true ) ) : null,
 			);
 
 			$response = $responses ? array_shift( $responses ) : array( 200, '{}' );

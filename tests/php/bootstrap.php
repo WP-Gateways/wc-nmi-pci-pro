@@ -72,6 +72,7 @@ require_once __DIR__ . '/stubs/wcapgp.php';
 // The main plugin file defines the WC_NMI_PCI class and the plugin constants.
 require_once dirname( __DIR__, 2 ) . '/gateway.php';
 
+require_once WC_NMI_PCI_PLUGIN_PATH . '/includes/class-wc-nmi-pci-duplicate-sale.php';
 require_once WC_NMI_PCI_PLUGIN_PATH . '/includes/class-wc-gateway-nmi.php';
 
 // Forget the hooks registered while loading; each test starts clean.

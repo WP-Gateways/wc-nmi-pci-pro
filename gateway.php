@@ -179,6 +179,7 @@ class WC_NMI_PCI {
 			require_once( dirname( __FILE__ ) . '/includes/class-wc-nmi-privacy.php' );
 		}
 
+        include_once( dirname( __FILE__ ) . '/includes/class-wc-nmi-pci-duplicate-sale.php' );
         include_once( dirname( __FILE__ ) . '/includes/class-wc-gateway-nmi.php' );
 
 		// Hooked once here: the gateway can be constructed several times per request.

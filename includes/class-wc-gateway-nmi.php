@@ -647,6 +647,8 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			$payment_args = apply_filters( 'wc_nmi_v5_request_args', $payment_args, $order, $trans_type );
 
 			$response = $this->nmi_request( "POST:{$trans_type}", $payment_args );
+			// A sale refused as a duplicate of an earlier one may have gone through: use that one if it did.
+			$response = WC_NMI_PCI_Duplicate_Sale::recover( $this, $response, $order, $trans_type, $payment_args['amount'] );
 
 			if ( is_wp_error( $response ) ) {
 				throw new Exception( $response->get_error_message() );

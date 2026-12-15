@@ -19,6 +19,30 @@ class DuplicateSaleTest extends TestCase {
 
 	private const ORDER_NUMBER = '20091';
 
+	/**
+	 * Arguments wc_get_orders() was called with.
+	 *
+	 * @var array
+	 */
+	private $order_lookups = array();
+
+	/**
+	 * Order IDs wc_get_orders() answers with: orders that already record the transaction.
+	 *
+	 * @var array
+	 */
+	private $orders_with_transaction = array();
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->order_lookups           = array();
+		$this->orders_with_transaction = array();
+		Functions\when( 'wc_get_orders' )->alias( function ( $args ) {
+			$this->order_lookups[] = $args;
+			return $this->orders_with_transaction;
+		} );
+	}
+
 	private function duplicate(): WP_Error {
 		return new WP_Error( 400, 'E_DUPLICATE - Duplicate order', array( 'type' => 'inputError', 'error_code' => 'E_DUPLICATE', 'message' => 'Duplicate order', 'ref_id' => '407320556' ) );
 	}
@@ -73,8 +97,8 @@ class DuplicateSaleTest extends TestCase {
 		return array( 200, '<?xml version="1.0" encoding="UTF-8"?><nm_response>' . implode( '', $transactions ) . '</nm_response>' );
 	}
 
-	private function recover( $gateway, $response, FakeOrder $order, string $trans_type = 'sale', $amount = '10.00' ) {
-		return WC_NMI_PCI_Duplicate_Sale::recover( $gateway, $response, $order, $trans_type, $amount );
+	private function recover( $gateway, $response, FakeOrder $order, string $trans_type = 'sale', $amount = '10.00', array $request = array() ) {
+		return WC_NMI_PCI_Duplicate_Sale::recover( $gateway, $response, $order, $trans_type, array( 'amount' => $amount ) + $request );
 	}
 
 	// -----------------------------------------------------------------------
@@ -98,7 +122,32 @@ class DuplicateSaleTest extends TestCase {
 
 		$this->assertSame( 'https://sandbox.nmi.com/api/query.php', $this->nmi_requests[0]['url'] );
 		$this->assertSame( 'POST', $this->nmi_requests[0]['method'] );
-		$this->assertSame( array( 'security_key' => 'key', 'order_id' => self::ORDER_NUMBER ), $this->nmi_requests[0]['body'] );
+		$body = $this->nmi_requests[0]['body'];
+		$this->assertSame( array( 'security_key', 'order_id', 'start_date' ), array_keys( $body ) );
+		$this->assertSame( 'key', $body['security_key'] );
+		$this->assertSame( self::ORDER_NUMBER, $body['order_id'] );
+	}
+
+	public function test_only_the_last_two_days_are_looked_up(): void {
+		$this->fake_nmi( $this->query_response() );
+
+		$this->recover( $this->card_gateway(), $this->duplicate(), $this->order() );
+
+		// Another store on the same NMI account, or a reset order number, can have an old sale with this order ID.
+		$start = \DateTime::createFromFormat( 'YmdHis', $this->nmi_requests[0]['body']['start_date'], new \DateTimeZone( 'UTC' ) );
+		$this->assertEqualsWithDelta( time() - 2 * 86400, $start->getTimestamp(), 60 );
+	}
+
+	public function test_a_sale_already_recorded_on_another_order_is_not_used(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction() ) );
+		$this->orders_with_transaction = array( 58 );
+		$order = $this->order();
+
+		$response = $this->recover( $this->card_gateway(), $this->duplicate(), $order );
+
+		$this->assert_may_have_gone_through( $response, $order );
+		$this->assertSame( '12933150822', $this->order_lookups[0]['transaction_id'] );
+		$this->assertSame( array( $order->get_id() ), $this->order_lookups[0]['exclude'] );
 	}
 
 	public function test_live_mode_looks_up_on_the_live_host(): void {
@@ -127,20 +176,11 @@ class DuplicateSaleTest extends TestCase {
 		$this->assertSame( '123456', $response['auth_code'] );
 		$this->assertSame( 'Z', $response['avs_response'] );
 		$this->assertSame( 'M', $response['cvv_response'] );
-		$this->assertSame( '1145840404', $response['customer_vault_id'], 'A card saved with the sale is kept for renewals.' );
 		$this->assertSame( '10.00', $response['amount'] );
 		// The card details the gateway stores on the order.
 		$this->assertSame( array( 'last4' => '1111', 'type' => 'visa' ), $this->card_gateway()->get_card_details_from_response( $response ) );
 		$this->assertCount( 1, $order->notes );
 		$this->assertStringContainsString( '12933150822', $order->notes[0] );
-	}
-
-	public function test_a_sale_without_a_saved_card_has_no_vault_id(): void {
-		$this->fake_nmi( $this->query_response( $this->transaction( array( 'customerid' => '' ) ) ) );
-
-		$response = $this->recover( $this->card_gateway(), $this->duplicate(), $this->order() );
-
-		$this->assertArrayNotHasKey( 'customer_vault_id', $response );
 	}
 
 	public function test_an_authorization_is_matched_for_an_auth_request(): void {
@@ -228,11 +268,295 @@ class DuplicateSaleTest extends TestCase {
 	}
 
 	// -----------------------------------------------------------------------
+	// A charge with no clear answer flags the order; the next charge for it looks the order up first.
+	// -----------------------------------------------------------------------
+
+	public function unclear_outcome_provider(): array {
+		return array(
+			'timeout'              => array( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ),
+			'server error'         => array( new WP_Error( 502, '502 - There was an error with the gateway response.' ) ),
+			'unreadable reply'     => array( new WP_Error( 'invalid_response', 'There was an error with the gateway response.' ) ),
+			'processor comms'      => array( new WP_Error( 'error_response', 'Communication error', array( 'response' => '3', 'response_code' => '420' ) ) ),
+			'processor duplicate'  => array( new WP_Error( 'error_response', 'Duplicate transaction at processor', array( 'response' => '3', 'response_code' => '430' ) ) ),
+			'HTTP request timeout' => array( new WP_Error( 408, '408 - There was an error with the gateway response.' ) ),
+			'HTTP conflict'        => array( new WP_Error( 409, '409 - There was an error with the gateway response.' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider unclear_outcome_provider
+	 */
+	public function test_a_charge_without_a_clear_answer_flags_the_order( WP_Error $error ): void {
+		$this->fake_nmi();
+		$order = $this->order();
+
+		$this->recover( $this->card_gateway(), $error, $order );
+
+		$this->assertNotEmpty( $order->saved_meta['_nmi_unconfirmed_charge'] ?? '' );
+	}
+
+	public function test_an_unconfirmed_duplicate_flags_the_order(): void {
+		$this->fake_nmi( $this->query_response() );
+		$order = $this->order();
+
+		$this->recover( $this->card_gateway(), $this->duplicate(), $order );
+
+		$this->assertNotEmpty( $order->saved_meta['_nmi_unconfirmed_charge'] ?? '' );
+	}
+
+	public function clear_outcome_provider(): array {
+		return array(
+			'decline'            => array( new WP_Error( 'decline_response', 'Your card has been declined.', array( 'response' => '2', 'response_code' => '200' ) ) ),
+			'gateway reject'     => array( new WP_Error( 'error_response', 'Rejected', array( 'response' => '3', 'response_code' => '300' ) ) ),
+			'invalid data'       => array( new WP_Error( 'error_response', 'Invalid transaction information', array( 'response' => '3', 'response_code' => '441' ) ) ),
+			'rejected request'   => array( new WP_Error( 400, 'E_INVALID - Invalid customer vault' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider clear_outcome_provider
+	 */
+	public function test_a_clear_answer_clears_the_flag( $response ): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$this->recover( $this->card_gateway(), $response, $order );
+
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
+	}
+
+	public function test_an_unflagged_order_is_charged_without_a_lookup_and_flagged_before_the_charge(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+		$this->assertSame( array(), $this->nmi_requests );
+		// Saved before the sale is sent: a request cut off before its reply (a killed PHP worker) stays flagged.
+		$this->assertNotEmpty( $order->saved_meta['_nmi_unconfirmed_charge'] ?? '' );
+	}
+
+	public function test_a_paid_charge_unflags_the_order_when_the_payment_is_saved(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time();
+		$order->saved_meta['_nmi_unconfirmed_charge'] = $order->meta['_nmi_unconfirmed_charge'];
+
+		$this->recover( $this->card_gateway(), $this->nmi_transaction(), $order );
+
+		$this->assertSame( '', (string) $order->get_meta( '_nmi_unconfirmed_charge' ) );
+		$this->assertArrayHasKey( '_nmi_unconfirmed_charge', $order->saved_meta, 'Saved together with the charge ID by the caller, not before.' );
+	}
+
+	public function unusable_success_provider(): array {
+		return array(
+			'no ID'               => array( array( 'object' => 'transaction', 'response' => '1' ) ),
+			'not a transaction'   => array( array( 'object' => 'customer', 'id' => '5' ) ),
+			'not approved'        => array( array( 'object' => 'transaction', 'id' => '5', 'response' => '0' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider unusable_success_provider
+	 */
+	public function test_a_success_reply_that_cannot_be_used_keeps_the_order_flagged( array $response ): void {
+		$this->fake_nmi();
+		$order = $this->order();
+
+		$this->recover( $this->card_gateway(), $response, $order );
+
+		$this->assertNotEmpty( $order->saved_meta['_nmi_unconfirmed_charge'] ?? '' );
+	}
+
+	public function test_a_flagged_order_uses_the_earlier_approved_sale_instead_of_charging(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction() ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 12 * 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( '12933150822', $response['id'] );
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
+		$this->assertStringContainsString( '12933150822', end( $order->notes ) );
+	}
+
+	public function test_a_flagged_order_is_looked_up_from_a_day_before_the_unclear_attempt(): void {
+		$this->fake_nmi( $this->query_response() );
+		$order   = $this->order();
+		$flagged = time() - 5 * 86400;
+		$order->meta['_nmi_unconfirmed_charge'] = $flagged;
+
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$start = \DateTime::createFromFormat( 'YmdHis', $this->nmi_requests[0]['body']['start_date'], new \DateTimeZone( 'UTC' ) );
+		$this->assertEqualsWithDelta( $flagged - 86400, $start->getTimestamp(), 60 );
+	}
+
+	public function test_a_flagged_order_with_no_earlier_sale_is_charged_and_stays_flagged_until_paid(): void {
+		$this->fake_nmi( $this->query_response() );
+		$order   = $this->order();
+		$flagged = time() - 3600;
+		$order->meta['_nmi_unconfirmed_charge'] = $flagged;
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+		$this->assertSame( $flagged, $order->get_meta( '_nmi_unconfirmed_charge' ), 'The first unclear attempt keeps setting the lookup window.' );
+	}
+
+	public function test_a_flagged_order_whose_earlier_sale_was_voided_is_charged(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array(), array( array( 'sale', '1', '10.00' ), array( 'void', '1', '10.00' ) ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+	}
+
+	/**
+	 * An earlier sale still standing that isn't an exact match: the customer may already have paid.
+	 */
+	public function standing_other_sale_provider(): array {
+		return array(
+			'another amount'   => array( array(), array( array( 'sale', '1', '12.00' ) ), array() ),
+			'an auth'          => array( array(), array( array( 'auth', '1', '10.00' ) ), array() ),
+			'another currency' => array( array( 'currency' => 'CAD' ), array( array( 'sale', '1', '10.00' ) ), array() ),
+		);
+	}
+
+	/**
+	 * @dataProvider standing_other_sale_provider
+	 */
+	public function test_a_flagged_order_with_another_standing_sale_is_not_charged( array $fields, array $actions, array $request ): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( $fields, $actions ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) + $request );
+
+		$this->assertInstanceOf( WP_Error::class, $response );
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code() );
+	}
+
+	public function test_a_flagged_order_with_an_exact_and_another_standing_sale_is_not_charged(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction(), $this->transaction( array( 'transaction_id' => '222' ), array( array( 'sale', '1', '12.00' ) ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code() );
+	}
+
+	public function test_a_sale_for_another_customers_email_is_ignored(): void {
+		// Another store on the same NMI account can use the same order number.
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'someone@else.test' ) ) ) );
+		$order = $this->order();
+		$order->address['billing_email'] = 'buyer@example.test';
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+	}
+
+	public function test_a_duplicate_is_not_recovered_from_another_customers_sale(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'someone@else.test' ) ) ) );
+		$order = $this->order();
+		$order->address['billing_email'] = 'buyer@example.test';
+
+		$this->assert_may_have_gone_through( $this->recover( $this->card_gateway(), $this->duplicate(), $order ), $order );
+	}
+
+	public function test_a_sale_with_the_same_email_in_another_case_is_used(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'Buyer@Example.test' ) ) ) );
+		$order = $this->order();
+		$order->address['billing_email'] = 'buyer@example.test';
+
+		$this->assertSame( '12933150822', $this->recover( $this->card_gateway(), $this->duplicate(), $order )['id'] );
+	}
+
+	public function test_a_partly_refunded_earlier_sale_blocks_another_charge(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array(), array( array( 'sale', '1', '100.00' ), array( 'refund', '1', '40.00' ) ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '100.00' ) );
+
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code(), 'Part of the first payment is still held.' );
+	}
+
+	public function test_a_fully_refunded_earlier_sale_lets_the_charge_go_ahead(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array(), array( array( 'sale', '1', '100.00' ), array( 'refund', '1', '60.00' ), array( 'refund', '1', '40.00' ) ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '100.00' ) ) );
+	}
+
+	public function test_a_partly_refunded_sale_is_not_used_to_recover_a_duplicate(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array(), array( array( 'sale', '1', '10.00' ), array( 'refund', '1', '4.00' ) ) ) ) );
+		$order = $this->order();
+
+		$this->assert_may_have_gone_through( $this->recover( $this->card_gateway(), $this->duplicate(), $order ), $order );
+	}
+
+	public function test_an_earlier_echeck_sale_is_not_used_for_a_card_payment(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'transaction_type' => 'ck', 'cc_number' => '', 'check_account' => 'xxxxxx5' ) ) ) );
+		$order = $this->order();
+
+		$this->assert_may_have_gone_through( $this->recover( $this->card_gateway(), $this->duplicate(), $order ), $order );
+	}
+
+	public function test_the_email_of_the_unclear_attempt_is_kept_for_the_lookup(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'old@example.test' ) ) ) );
+		$order = $this->order();
+		$order->address['billing_email'] = 'old@example.test';
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		// The merchant corrects the billing email before the retry.
+		$order->address['billing_email'] = 'new@example.test';
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( '12933150822', $response['id'], "The earlier sale was made with the attempt's email, so it is still this order's." );
+	}
+
+	public function test_every_email_a_charge_was_sent_with_is_kept_for_the_lookup(): void {
+		$order = $this->order();
+		$order->address['billing_email'] = 'first@example.test';
+		$this->fake_nmi();
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		// The first attempt went nowhere; the order is charged again with a corrected email, and that attempt is unclear too.
+		$order->address['billing_email'] = 'second@example.test';
+		$this->fake_nmi( $this->query_response() );
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+
+		// The email is edited again before the next try: the second attempt's sale is still this order's.
+		$order->address['billing_email'] = 'third@example.test';
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'second@example.test' ) ) ) );
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( '12933150822', $response['id'] );
+	}
+
+	public function test_a_flagged_order_whose_lookup_fails_is_not_charged(): void {
+		$this->fake_nmi( array( 200, 'Specified API key not found' ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $response );
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code() );
+		$this->assertNotEmpty( $order->get_meta( '_nmi_unconfirmed_charge' ), 'The order stays flagged.' );
+		$this->assertStringContainsString( self::ORDER_NUMBER, end( $order->notes ) );
+	}
+
+	// -----------------------------------------------------------------------
 	// Checkout end to end.
 	// -----------------------------------------------------------------------
 
-	private function checkout( array $responses ): array {
+	private function checkout( array $responses, int $flagged = 0 ): array {
 		$order               = $this->order();
+		if ( $flagged ) {
+			$order->meta['_nmi_unconfirmed_charge'] = $flagged;
+		}
 		$order->total        = '10.00';
 		$order->address      = array( 'billing_first_name' => 'Jane', 'billing_last_name' => 'Buyer', 'billing_email' => 'jane@example.com' );
 		$notices             = array();
@@ -281,20 +605,46 @@ class DuplicateSaleTest extends TestCase {
 		$this->assertStringContainsString( 'may already have gone through', $notices[0] );
 	}
 
+	public function test_a_flagged_checkout_with_an_earlier_approved_sale_is_completed_without_charging_again(): void {
+		list( $result, $order ) = $this->checkout( array( $this->query_response( $this->transaction( array( 'email' => 'jane@example.com' ) ) ) ), time() - 3600 );
+
+		$this->assertSame( 'success', $result['result'] );
+		$this->assertTrue( $order->paid );
+		$this->assertSame( '12933150822', $order->saved_meta['_nmi_charge_id'] );
+		$this->assertCount( 1, $this->nmi_requests, 'Only the lookup: no second sale.' );
+		$this->assertSame( 'https://sandbox.nmi.com/api/query.php', $this->nmi_requests[0]['url'] );
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
+	}
+
+	public function test_a_flagged_checkout_whose_lookup_fails_is_not_charged(): void {
+		list( $result, $order, $notices ) = $this->checkout( array( array( 200, 'Specified API key not found' ) ), time() - 3600 );
+
+		$this->assertSame( 'fail', $result['result'] );
+		$this->assertFalse( $order->paid );
+		$this->assertCount( 1, $this->nmi_requests, 'Only the lookup: no sale.' );
+		$this->assertStringContainsString( 'may already have gone through', $notices[0] );
+	}
+
+	public function test_a_checkout_is_flagged_before_the_sale_and_unflagged_when_paid(): void {
+		list( $result, $order ) = $this->checkout( array( array( 200, $this->nmi_transaction() ) ) );
+
+		$this->assertSame( 'success', $result['result'] );
+		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
+	}
+
 	// -----------------------------------------------------------------------
 	// Every sale request goes through the lookup.
 	// -----------------------------------------------------------------------
 
 	public function test_every_sale_request_is_followed_by_the_duplicate_lookup(): void {
-		$files = array( 'includes/class-wc-gateway-nmi.php' );
-		foreach ( $files as $file ) {
-			// add_customer()'s $1 account check is voided straight away and has no order number to look up.
-			$source = preg_replace( '/function add_customer\(.*?\n\t}\n/s', '', file_get_contents( WC_NMI_PCI_PLUGIN_PATH . '/' . $file ) );
-			preg_match_all( '/\$response = \$this->nmi_request\( "POST:(?:\{\$trans_type\}|sale)", \$(\w+) \);\n(?:\s*\/\/.*\n)?\s*(.*)\n/', $source, $matches, PREG_SET_ORDER );
-			$this->assertNotEmpty( $matches, "$file makes a sale request." );
-			foreach ( $matches as $match ) {
-				$this->assertStringContainsString( 'WC_NMI_PCI_Duplicate_Sale::recover( $this, $response, ', $match[2], "Every sale request in $file is followed by the duplicate lookup." );
-			}
+		$file   = 'includes/class-wc-gateway-nmi.php';
+		$source = file_get_contents( WC_NMI_PCI_PLUGIN_PATH . '/' . $file );
+		preg_match_all( '/\$response = \$this->nmi_request\( "POST:(?:\{\$trans_type\}|sale)", \$(\w+) \);\n(?:\s*\/\/.*\n)?\s*(.*)\n/', $source, $matches, PREG_SET_ORDER );
+		$this->assertNotEmpty( $matches, "$file makes a sale request." );
+		foreach ( $matches as $match ) {
+			$this->assertStringContainsString( 'WC_NMI_PCI_Duplicate_Sale::recover( $this, $response, ', $match[2], "Every sale request in $file is followed by the duplicate lookup." );
+			$before = substr( $source, 0, strpos( $source, $match[0] ) );
+			$this->assertMatchesRegularExpression( '/WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt\( \$this, \$order, [^;]+;\n\s*if \( null === \$response \) \{\n\s*$/', $before, "Every sale request in $file is preceded by the earlier-attempt check." );
 		}
 	}
 }

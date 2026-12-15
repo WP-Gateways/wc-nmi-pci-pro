@@ -24,6 +24,8 @@ class ProcessPaymentTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		// No other order records an earlier sale the duplicate lookup finds.
+		Functions\when( 'wc_get_orders' )->justReturn( array() );
 
 		$this->order               = new FakeOrder();
 		$this->order->total        = '10.00';

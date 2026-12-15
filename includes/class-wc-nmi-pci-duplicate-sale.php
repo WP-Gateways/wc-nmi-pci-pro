@@ -11,11 +11,72 @@ if ( ! defined( 'ABSPATH' ) ) {
  * happens when a sale timed out on our side but went through at NMI, and the customer (or WooCommerce Subscriptions)
  * tries again: the customer has been charged, but the order isn't paid. v5 can't search payments, so the order ID is
  * looked up in the Classic Query API (query.php), which takes the same private key. One approved sale (or auth) for
- * the order, with the same amount and currency and not voided or refunded, is returned as a v5 transaction, so the
- * gateway completes the order as if it had just been charged. Otherwise the customer is told the payment may already
- * have gone through, and the merchant is asked to check NMI.
+ * the order from the last two days, with the same amount and currency, not voided or refunded and not already
+ * recorded on another order, is returned as a v5 transaction, so the gateway
+ * completes the order as if it had just been charged. Otherwise the customer is told the payment may already have
+ * gone through, and the merchant is asked to check NMI.
+ *
+ * A charge that ends without a clear answer (a timeout, a server error, an unreadable reply, a processor
+ * communication error or an unconfirmed duplicate) may have gone through too, but a later charge for the order (the
+ * customer paying the failed order hours later, or with another card) can fall outside NMI's duplicate window and
+ * be charged again. So every charge flags the order (_nmi_unconfirmed_charge) before it is
+ * sent, which also covers a request cut off before its reply. A clear refusal clears the flag; a payment clears it
+ * when the order is saved with the charge. Before charging a flagged order, its order number is looked up: an
+ * earlier sale that matches exactly, and is the only one still standing, is used; no standing sale lets the charge
+ * go ahead; anything else (another amount or type, or a lookup that can't tell) stops the charge. Sales for
+ * another customer's email (another store on the same NMI account) are ignored. When the lookup can't run (when NMI's
+ * Query API refuses the key) the order stays flagged: once the merchant has checked NMI, an order action clears it.
  */
 class WC_NMI_PCI_Duplicate_Sale {
+
+	/**
+	 * Hooks the order action that clears the flag.
+	 */
+	public static function init() {
+		add_filter( 'woocommerce_order_actions', array( __CLASS__, 'add_order_action' ), 10, 2 );
+		add_action( 'woocommerce_order_action_wc_nmi_allow_charge', array( __CLASS__, 'allow_charge' ) );
+	}
+
+	/**
+	 * Offers the action on a flagged order.
+	 *
+	 * @param array         $actions
+	 * @param WC_Order|null $order   Passed since WooCommerce 5.8.
+	 * @return array
+	 */
+	public static function add_order_action( $actions, $order = null ) {
+		if ( null === $order ) {
+			$order = $GLOBALS['theorder'] ?? null;
+		}
+		if ( is_object( $order ) && is_callable( array( $order, 'get_meta' ) ) && $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			$actions['wc_nmi_allow_charge'] = __( 'Allow NMI to charge this order again', 'wc-nmi' );
+		}
+		return $actions;
+	}
+
+	/**
+	 * Clears the flag, so the next payment for the order is charged without looking up the earlier attempt.
+	 *
+	 * @param WC_Order $order
+	 */
+	public static function allow_charge( $order ) {
+		if ( ! current_user_can( 'edit_shop_orders' ) || ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			return;
+		}
+		$order->delete_meta_data( '_nmi_unconfirmed_charge' );
+		$order->delete_meta_data( '_nmi_unconfirmed_charge_email' );
+		$order->add_order_note( __( 'NMI is allowed to charge this order again. Its next payment is charged without checking the earlier attempt that got no clear answer.', 'wc-nmi' ), 0, true );
+		$order->save();
+	}
+
+	/**
+	 * The order note line pointing the merchant to the order action.
+	 *
+	 * @return string
+	 */
+	protected static function allow_charge_hint() {
+		return __( 'If no payment went through, choose "Allow NMI to charge this order again" in the order actions.', 'wc-nmi' );
+	}
 
 	/**
 	 * The sale's response, or the earlier approved sale when NMI refused it as a duplicate.
@@ -24,32 +85,232 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @param array|WP_Error $response   nmi_request() result.
 	 * @param WC_Order       $order
 	 * @param string         $trans_type sale or auth.
-	 * @param string|float   $amount     The amount requested.
+	 * @param array          $request    The request's arguments.
 	 * @return array|WP_Error
 	 */
-	public static function recover( $gateway, $response, $order, $trans_type, $amount ) {
-		if ( ! self::is_duplicate( $response ) ) {
-			return $response;
+	public static function recover( $gateway, $response, $order, $trans_type, $request ) {
+		if ( self::is_duplicate( $response ) ) {
+			$response = self::recover_duplicate( $gateway, $response, $order, $trans_type, $request );
+		}
+
+		self::remember_outcome( $order, $response );
+
+		return $response;
+	}
+
+	/**
+	 * Before charging an order whose earlier charge had no clear answer, look that charge up.
+	 *
+	 * @param WC_Gateway_NMI $gateway
+	 * @param WC_Order       $order
+	 * @param string         $trans_type sale or auth.
+	 * @param array          $request    The arguments of the charge about to be sent.
+	 * @return array|WP_Error|null The earlier approved sale, an error when the lookup can't tell (don't charge), or
+	 *                             null to go ahead with the charge.
+	 */
+	public static function check_earlier_attempt( $gateway, $order, $trans_type, $request ) {
+		if ( ! $flagged = (int) $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			// Saved before the sale is sent, so a request cut off before its reply leaves the order flagged.
+			self::flag( $order );
+			return null;
 		}
 
 		$order_number = (string) $order->get_order_number();
-		$transactions = self::query( $gateway, $order_number );
+		$transactions = self::query( $gateway, $order_number, min( $flagged - DAY_IN_SECONDS, time() - 2 * DAY_IN_SECONDS ) );
+		$standing     = array();
+		$matches      = array();
 
-		if ( is_wp_error( $transactions ) ) {
-			$gateway->log( sprintf( 'Error: NMI refused order %s as a duplicate, and the Query API lookup failed: %s', $order_number, $transactions->get_error_message() ) );
-			$transactions = array();
+		if ( ! is_wp_error( $transactions ) ) {
+			foreach ( $transactions as $transaction ) {
+				if ( ! self::is_standing( $transaction, $order, $order_number ) ) {
+					continue;
+				}
+				$standing[] = $transaction;
+				if ( $action = self::get_approved_action( $gateway, $transaction, $order, $order_number, $trans_type, $request ) ) {
+					$matches[] = array( $transaction, $action );
+				}
+			}
 		}
 
-		$matches = array();
-		foreach ( $transactions as $transaction ) {
-			if ( $action = self::get_approved_action( $transaction, $order, $order_number, $trans_type, $amount ) ) {
-				$matches[] = array( $transaction, $action );
+		// No earlier sale went through: charge. The order stays flagged until it's paid, now with this attempt's email too.
+		if ( ! is_wp_error( $transactions ) && ! $standing ) {
+			$saved = (array) $order->get_meta( '_nmi_unconfirmed_charge_email' );
+			$email = (string) $order->get_billing_email();
+			if ( '' !== $email && ! in_array( strtolower( trim( $email ) ), array_map( 'strtolower', array_map( 'trim', $saved ) ), true ) ) {
+				$order->update_meta_data( '_nmi_unconfirmed_charge_email', array_merge( $saved, array( $email ) ) );
+				$order->save();
 			}
+			return null;
+		}
+
+		// The lookup failed, or a sale is standing that isn't exactly this charge (another amount or type, or
+		// more than one): the customer may already have paid, so don't charge.
+		if ( 1 !== count( $standing ) || 1 !== count( $matches ) ) {
+			$order->add_order_note( sprintf( __( 'An earlier payment attempt for order number %s got no clear answer from NMI, and it could not be checked now, so the customer was not charged again. Check this order number in NMI.', 'wc-nmi' ), $order_number ) . ' ' . self::allow_charge_hint() );
+			$gateway->log( sprintf( 'Info: order %s has an unconfirmed earlier charge that could not be checked; not charging.', $order_number ) );
+
+			return new WP_Error( 'unconfirmed_charge', __( 'This payment may already have gone through. Please check with the store before trying again.', 'wc-nmi' ) );
+		}
+
+		list( $transaction, $action ) = $matches[0];
+		$order->add_order_note( sprintf( __( 'An earlier payment attempt for this order got no clear answer from NMI. It was approved (Charge ID: %s), so it is used for this order instead of charging again.', 'wc-nmi' ), (string) $transaction->transaction_id ) );
+		$gateway->log( sprintf( 'Info: order %1$s had an unconfirmed earlier charge; using the approved payment %2$s.', $order_number, (string) $transaction->transaction_id ) );
+
+		$response = self::to_v5_transaction( $transaction, $action );
+		self::remember_outcome( $order, $response );
+
+		return $response;
+	}
+
+	/**
+	 * Whether NMI answered a charge without taking money: a decline, a gateway rejection or a transaction it
+	 * couldn't process (response codes 300, 410, 411, 440, 441, 460, 461), or a rejected request (HTTP 4xx). A
+	 * timeout, a server error, an unreadable reply, a processor communication error (420, 421), a duplicate at the
+	 * processor (430), any other processor error or an unconfirmed duplicate may hide a charge that went through.
+	 *
+	 * @param WP_Error $error
+	 * @return bool
+	 */
+	public static function charge_was_refused( $error ) {
+		$code = $error->get_error_code();
+
+		if ( 'decline_response' === $code ) {
+			return true;
+		}
+		if ( 'error_response' === $code ) {
+			$data = $error->get_error_data();
+			return in_array( (int) ( is_array( $data ) ? ( $data['response_code'] ?? 0 ) : 0 ), array( 300, 410, 411, 440, 441, 460, 461 ), true );
+		}
+
+		// A rejected request, but not a timeout (408) or a conflict (409), which may follow processing.
+		return is_int( $code ) && $code >= 400 && $code < 500 && ! in_array( $code, array( 408, 409 ), true );
+	}
+
+	/**
+	 * Keeps the order flagged when its charge got no clear answer. A clear refusal clears the flag at once; a payment
+	 * clears it without saving, so the flag goes when the caller saves the order with the charge ID.
+	 *
+	 * @param WC_Order       $order
+	 * @param array|WP_Error $response
+	 */
+	protected static function remember_outcome( $order, $response ) {
+		if ( is_wp_error( $response ) ? self::charge_was_refused( $response ) : self::is_payment( $response ) ) {
+			if ( $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+				$order->delete_meta_data( '_nmi_unconfirmed_charge' );
+				$order->delete_meta_data( '_nmi_unconfirmed_charge_email' );
+				if ( is_wp_error( $response ) ) {
+					$order->save();
+				}
+			}
+		} elseif ( ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			self::flag( $order );
+		}
+	}
+
+	/**
+	 * Flags the order, keeping the billing email the charge was sent with: an earlier sale is matched by it, and a
+	 * later edit of the order's email mustn't hide that sale.
+	 *
+	 * @param WC_Order $order
+	 */
+	protected static function flag( $order ) {
+		$order->update_meta_data( '_nmi_unconfirmed_charge', time() );
+		$order->update_meta_data( '_nmi_unconfirmed_charge_email', array( (string) $order->get_billing_email() ) );
+		$order->save();
+	}
+
+	/**
+	 * The billing emails this order's charges were sent with since it was flagged, and its current one, lowercased.
+	 *
+	 * @param WC_Order $order
+	 * @return string[]
+	 */
+	protected static function attempt_emails( $order ) {
+		$emails = array_merge( (array) $order->get_meta( '_nmi_unconfirmed_charge_email' ), array( (string) $order->get_billing_email() ) );
+
+		return array_values( array_unique( array_filter( array_map( function ( $email ) {
+			return strtolower( trim( (string) $email ) );
+		}, $emails ) ) ) );
+	}
+
+	/**
+	 * Whether a reply is an approved transaction the gateway can record.
+	 *
+	 * @param mixed $response
+	 * @return bool
+	 */
+	protected static function is_payment( $response ) {
+		return is_array( $response ) && 'transaction' === ( $response['object'] ?? '' ) && ! empty( $response['id'] ) && 1 === (int) ( $response['response'] ?? 0 );
+	}
+
+	/**
+	 * Whether a Query API transaction is a sale (or auth) for this order still standing: approved, not voided or
+	 * refused back, not already recorded on another order, and not another customer's.
+	 *
+	 * @param SimpleXMLElement $transaction
+	 * @param WC_Order         $order
+	 * @param string           $order_number
+	 * @return bool
+	 */
+	protected static function is_standing( $transaction, $order, $order_number ) {
+		if ( (string) $transaction->order_id !== $order_number ) {
+			return false;
+		}
+
+		// Another store on the same NMI account can use the same order number: a sale for another email isn't ours.
+		// Any email one of the order's charges was sent with counts, not only the one on the order now.
+		$email  = strtolower( trim( (string) $transaction->email ) );
+		$emails = self::attempt_emails( $order );
+		if ( '' !== $email && $emails && ! in_array( $email, $emails, true ) ) {
+			return false;
+		}
+
+		// A sale that already paid another order isn't this order's.
+		if ( wc_get_orders( array( 'transaction_id' => (string) $transaction->transaction_id, 'exclude' => array( $order->get_id() ), 'type' => 'shop_order', 'limit' => 1, 'return' => 'ids' ) ) ) {
+			return false;
+		}
+
+		$approved = 0.0;
+		$refunded = 0.0;
+		foreach ( $transaction->action as $action ) {
+			if ( '1' !== (string) $action->success ) {
+				continue;
+			}
+			$type = (string) $action->action_type;
+
+			// The money went back to the customer.
+			if ( 'void' === $type ) {
+				return false;
+			}
+			if ( 'refund' === $type ) {
+				$refunded += (float) $action->amount;
+			}
+			if ( in_array( $type, array( 'sale', 'auth' ), true ) ) {
+				$approved = max( $approved, (float) $action->amount );
+			}
+		}
+
+		// A partly refunded sale still holds some of the customer's money.
+		return $approved > 0 && self::money( $refunded ) < self::money( $approved );
+	}
+
+	/**
+	 * The earlier approved sale for a sale NMI refused as a duplicate, or an error asking the customer to check.
+	 *
+	 * @return array|WP_Error
+	 */
+	protected static function recover_duplicate( $gateway, $response, $order, $trans_type, $request ) {
+		$order_number = (string) $order->get_order_number();
+		$matches      = self::find_approved( $gateway, $order, $trans_type, $request, time() - 2 * DAY_IN_SECONDS );
+
+		if ( is_wp_error( $matches ) ) {
+			$gateway->log( sprintf( 'Error: NMI refused order %s as a duplicate, and the Query API lookup failed: %s', $order_number, $matches->get_error_message() ) );
+			$matches = array();
 		}
 
 		// More than one approved sale for the order can't be told apart: leave it to the merchant.
 		if ( 1 !== count( $matches ) ) {
-			$order->add_order_note( sprintf( __( 'NMI refused this payment as a duplicate of an earlier one for order number %s, and no single approved payment matching it was found. Check this order number in NMI before charging the customer again.', 'wc-nmi' ), $order_number ) );
+			$order->add_order_note( sprintf( __( 'NMI refused this payment as a duplicate of an earlier one for order number %s, and no single approved payment matching it was found. Check this order number in NMI before charging the customer again.', 'wc-nmi' ), $order_number ) . ' ' . self::allow_charge_hint() );
 			$gateway->log( sprintf( 'Info: NMI refused order %1$s as a duplicate; %2$d matching approved payment(s) found.', $order_number, count( $matches ) ) );
 
 			return new WP_Error( 'duplicate_order', __( 'This payment may already have gone through. Please check with the store before trying again.', 'wc-nmi' ), $response->get_error_data() );
@@ -60,6 +321,29 @@ class WC_NMI_PCI_Duplicate_Sale {
 		$gateway->log( sprintf( 'Info: NMI refused order %1$s as a duplicate; using the approved payment %2$s.', $order_number, (string) $transaction->transaction_id ) );
 
 		return self::to_v5_transaction( $transaction, $action );
+	}
+
+	/**
+	 * The order's approved sales matching the request, from the Query API.
+	 *
+	 * @param int $since Earliest time to look up.
+	 * @return array[]|WP_Error Pairs of [ transaction, action ].
+	 */
+	protected static function find_approved( $gateway, $order, $trans_type, $request, $since ) {
+		$order_number = (string) $order->get_order_number();
+		$transactions = self::query( $gateway, $order_number, $since );
+
+		if ( is_wp_error( $transactions ) ) {
+			return $transactions;
+		}
+
+		$matches = array();
+		foreach ( $transactions as $transaction ) {
+			if ( $action = self::get_approved_action( $gateway, $transaction, $order, $order_number, $trans_type, $request ) ) {
+				$matches[] = array( $transaction, $action );
+			}
+		}
+		return $matches;
 	}
 
 	/**
@@ -81,15 +365,19 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 *
 	 * @param WC_Gateway_NMI $gateway
 	 * @param string         $order_number
+	 * @param int            $since        Earliest time to look up.
 	 * @return SimpleXMLElement[]|WP_Error
 	 */
-	protected static function query( $gateway, $order_number ) {
+	protected static function query( $gateway, $order_number, $since ) {
 		$response = wp_remote_request( self::get_query_url( $gateway ), array(
 			'method'  => 'POST',
 			'timeout' => 45,
 			'body'    => array(
 				'security_key' => $gateway->private_key,
 				'order_id'     => $order_number,
+				// Another store on the same NMI account, or a reset order number, can have an older sale with this
+				// order ID. The caller's window has a day to spare for NMI's time zone.
+				'start_date'   => gmdate( 'YmdHis', $since ),
 			),
 		) );
 
@@ -98,6 +386,10 @@ class WC_NMI_PCI_Duplicate_Sale {
 		}
 
 		$body = trim( (string) wp_remote_retrieve_body( $response ) );
+
+		if ( ! function_exists( 'simplexml_load_string' ) ) {
+			return new WP_Error( 'query_error', 'The Query API reply can\'t be read: the PHP SimpleXML extension is missing.' );
+		}
 
 		// Errors such as a bad key come back as HTTP 200 with a plain-text message instead of XML.
 		$previous = libxml_use_internal_errors( true );
@@ -135,11 +427,16 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @param WC_Order         $order
 	 * @param string           $order_number
 	 * @param string           $trans_type
-	 * @param string|float     $amount
+	 * @param array            $request    The request's arguments.
 	 * @return SimpleXMLElement|null
 	 */
-	protected static function get_approved_action( $transaction, $order, $order_number, $trans_type, $amount ) {
-		if ( (string) $transaction->order_id !== $order_number || strtoupper( (string) $transaction->currency ) !== strtoupper( $order->get_currency() ) ) {
+	protected static function get_approved_action( $gateway, $transaction, $order, $order_number, $trans_type, $request ) {
+		if ( ! self::is_standing( $transaction, $order, $order_number ) || strtoupper( (string) $transaction->currency ) !== strtoupper( $order->get_currency() ) ) {
+			return null;
+		}
+
+		// Only a card sale: an eCheck payment for the order number (another plugin or store) isn't this card payment.
+		if ( 'cc' !== (string) $transaction->transaction_type ) {
 			return null;
 		}
 
@@ -148,14 +445,11 @@ class WC_NMI_PCI_Duplicate_Sale {
 			if ( '1' !== (string) $action->success ) {
 				continue;
 			}
-			$type = (string) $action->action_type;
-
-			// The money went back to the customer: the order is still unpaid.
-			if ( in_array( $type, array( 'void', 'refund' ), true ) ) {
+			// Partly refunded: it can't pay this order in full.
+			if ( 'refund' === (string) $action->action_type ) {
 				return null;
 			}
-
-			if ( $type === $trans_type && self::money( $action->amount ) === self::money( $amount ) ) {
+			if ( (string) $action->action_type === $trans_type && self::money( $action->amount ) === self::money( $request['amount'] ?? 0 ) ) {
 				$approved = $action;
 			}
 		}
@@ -164,7 +458,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 	}
 
 	/**
-	 * A Query API transaction as the v5 transaction body the gateways read.
+	 * A Query API transaction as the v5 transaction body the gateway reads.
 	 *
 	 * @param SimpleXMLElement $transaction
 	 * @param SimpleXMLElement $action
@@ -197,7 +491,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 		), function ( $value ) {
 			return is_array( $value ) || '' !== $value;
 		} ) + array(
-			// Read by the gateways' order notes, so always present.
+			// Read by the gateway's order notes, so always present.
 			'auth_code'    => '',
 			'avs_response' => '',
 			'cvv_response' => '',

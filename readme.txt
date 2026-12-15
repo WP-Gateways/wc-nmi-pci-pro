@@ -107,6 +107,9 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
 * Changed the order note for a cancelled, uncaptured payment to say the charge was voided rather than refunded
 * Added recovery of a payment that NMI refuses as a duplicate: when an earlier attempt for the same order went through (for example, after a timeout), the order is completed with that payment instead of being left unpaid
+* Added a check before charging an order whose earlier payment attempt got no clear answer from NMI (for example, a timeout): the earlier payment is used if it went through, and the order is not charged again while that can't be checked or a different earlier payment for it still stands
+* Added an "Allow NMI to charge this order again" order action, for an order that can't be charged again because its earlier payment attempt couldn't be checked (for example, when NMI's Query API refuses the Private Key)
+* Changed the duplicate recovery to use only a payment from the last two days, for the same customer, that is not already recorded on another order and still holds the customer's money
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

@@ -180,6 +180,7 @@ class WC_NMI_PCI {
 		}
 
         include_once( dirname( __FILE__ ) . '/includes/class-wc-nmi-pci-duplicate-sale.php' );
+        WC_NMI_PCI_Duplicate_Sale::init();
         include_once( dirname( __FILE__ ) . '/includes/class-wc-gateway-nmi.php' );
 
 		// Hooked once here: the gateway can be constructed several times per request.

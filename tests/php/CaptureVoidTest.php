@@ -95,6 +95,18 @@ class CaptureVoidTest extends TestCase {
 		$this->assertStringContainsString( 'NMI charge captured for $9.50 (Charge ID: 12803215126).', end( $this->order->notes ) );
 	}
 
+	public function test_an_authorization_whose_charge_id_was_erased_is_captured_by_its_transaction_id(): void {
+		// The privacy eraser removes _nmi_charge_id; the transaction ID stays.
+		unset( $this->order->meta['_nmi_charge_id'] );
+		$this->order->transaction_id = '12803215126';
+		$this->fake_nmi( array( 200, $this->nmi_transaction() ) );
+
+		$this->plugin()->capture_payment( $this->order->get_id(), $this->order );
+
+		$this->assertSame( 'https://sandbox.nmi.com/api/v5/payments/12803215126/capture', $this->nmi_requests[0]['url'] );
+		$this->assertSame( 'yes', $this->order->saved_meta['_nmi_charge_captured'] );
+	}
+
 	public function failed_capture_provider(): array {
 		return array(
 			'gateway error'      => array( array( 200, array( 'object' => 'transaction', 'id' => '12803215126', 'response' => '3', 'response_text' => 'Transaction already captured', 'response_code' => '300' ) ) ),
@@ -142,6 +154,10 @@ class CaptureVoidTest extends TestCase {
 	 * @dataProvider not_captured_provider
 	 */
 	public function test_nothing_is_captured_when_not_needed( array $meta, string $payment_method, bool $capture_on_status_change ): void {
+		if ( '' === ( $meta['_nmi_charge_id'] ?? null ) ) {
+			// No charge recorded at all, not even as the transaction ID.
+			$this->order->transaction_id = '';
+		}
 		$this->order->meta                     = array_merge( $this->order->meta, $meta );
 		$this->order->payment_method           = $payment_method;
 		$this->nmi->capture_on_status_change   = $capture_on_status_change;

@@ -15,14 +15,14 @@ class UnconfirmedChargeActionTest extends TestCase {
 
 	private function flagged_order(): FakeOrder {
 		$order = new FakeOrder();
-		$order->meta['_nmi_unconfirmed_charge']       = time() - 3600;
+		$order->meta['_nmi_unconfirmed_charge']       = 1765800000;
 		$order->meta['_nmi_unconfirmed_charge_email'] = array( 'buyer@example.com' );
 		$order->meta['_nmi_unconfirmed_charge_order_id'] = array( '20091' );
 		$order->meta['_nmi_unconfirmed_charge_erased']   = 1;
 		$order->meta['_nmi_unconfirmed_charge_attempts'] = 2;
 		$order->saved_meta = $order->meta;
 		// The order page the merchant submitted showed these attempts.
-		$_POST['wc_nmi_charge_attempts'] = '2';
+		$_POST['wc_nmi_charge_attempts'] = '1765800000:2';
 		return $order;
 	}
 
@@ -99,7 +99,7 @@ class UnconfirmedChargeActionTest extends TestCase {
 		ob_start();
 		WC_NMI_PCI_Duplicate_Sale::render_attempts_field( $order->get_id() );
 
-		$this->assertSame( '<input type="hidden" name="wc_nmi_charge_attempts" value="2" />', trim( ob_get_clean() ) );
+		$this->assertSame( '<input type="hidden" name="wc_nmi_charge_attempts" value="1765800000:2" />', trim( ob_get_clean() ) );
 	}
 
 	public function test_an_order_that_is_not_flagged_carries_no_attempts(): void {
@@ -125,6 +125,21 @@ class UnconfirmedChargeActionTest extends TestCase {
 		$this->assertSame( 0, $order->save_count );
 		$this->assertStringContainsString( 'another payment attempt', implode( ' ', $order->notes ) );
 		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_the_action_refuses_when_the_order_was_flagged_again_after_the_page_was_shown(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$order   = $this->flagged_order();
+		$current = clone $order;
+		// A decline cleared the flag, and a new attempt that timed out flagged the order again: its count is back at 1.
+		$current->meta['_nmi_unconfirmed_charge']          = 1765800900;
+		$current->meta['_nmi_unconfirmed_charge_attempts'] = 2;
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
+
+		$this->assertNotEmpty( $order->get_meta( '_nmi_unconfirmed_charge' ) );
+		$this->assertSame( 0, $order->save_count );
 	}
 
 	public function test_the_action_refuses_without_the_attempts_the_merchant_saw(): void {

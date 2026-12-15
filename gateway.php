@@ -389,7 +389,8 @@ class WC_NMI_PCI {
 	public function capture_payment( $order_id, $order, $status_transition = array() ) {
 
 		if ( $order->get_payment_method() == 'nmi' ) {
-			$charge   = $order->get_meta( '_nmi_charge_id' );
+			// The privacy eraser removes the charge ID; the transaction ID is the same charge.
+			$charge   = $order->get_meta( '_nmi_charge_id' ) ? $order->get_meta( '_nmi_charge_id' ) : $order->get_transaction_id();
 			$captured = $order->get_meta( '_nmi_charge_captured' );
 
 			$gateway = $this->get_gateway();

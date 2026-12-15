@@ -74,8 +74,19 @@ class WC_NMI_PCI_Duplicate_Sale {
 	public static function render_attempts_field( $order_id ) {
 		$order = wc_get_order( $order_id );
 		if ( $order && $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
-			printf( '<input type="hidden" name="wc_nmi_charge_attempts" value="%d" />', (int) $order->get_meta( '_nmi_unconfirmed_charge_attempts' ) );
+			printf( '<input type="hidden" name="wc_nmi_charge_attempts" value="%s" />', esc_attr( self::flag_revision( $order ) ) );
 		}
+	}
+
+	/**
+	 * When the order was flagged and how many charges were sent since: it changes with every attempt, and doesn't come
+	 * back once the flag is cleared and set again.
+	 *
+	 * @param WC_Order $order
+	 * @return string
+	 */
+	protected static function flag_revision( $order ) {
+		return (int) $order->get_meta( '_nmi_unconfirmed_charge' ) . ':' . (int) $order->get_meta( '_nmi_unconfirmed_charge_attempts' );
 	}
 
 	/**
@@ -110,8 +121,8 @@ class WC_NMI_PCI_Duplicate_Sale {
 			return;
 		}
 		// The merchant checked NMI for the attempts the order page showed: one made since (and maybe paid) wasn't checked.
-		$seen = isset( $_POST['wc_nmi_charge_attempts'] ) ? (int) $_POST['wc_nmi_charge_attempts'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked by the order save.
-		if ( $seen !== (int) self::reload( $order )->get_meta( '_nmi_unconfirmed_charge_attempts' ) ) {
+		$seen = isset( $_POST['wc_nmi_charge_attempts'] ) ? preg_replace( '/[^0-9:]/', '', (string) $_POST['wc_nmi_charge_attempts'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked by the order save; digits and a colon only.
+		if ( $seen !== self::flag_revision( self::reload( $order ) ) ) {
 			self::unlock( $order );
 			$order->add_order_note( __( 'NMI was not allowed to charge this order again: there was another payment attempt for it since the order page was opened. Check the order number in NMI again, then reload the order before choosing the action.', 'wc-nmi' ), 0, true );
 			return;
@@ -703,6 +714,12 @@ class WC_NMI_PCI_Duplicate_Sale {
 
 		// Only a card sale: an eCheck payment for the order number (another plugin or store) isn't this card payment.
 		if ( 'cc' !== (string) $transaction->transaction_type ) {
+			return null;
+		}
+
+		// A sale without an email can't be told from another store's on the same NMI account: it stops the charge, but
+		// isn't used to pay this order (the order's own charges carry its email).
+		if ( '' === trim( (string) $transaction->email ) && self::attempt_emails( $order ) ) {
 			return null;
 		}
 

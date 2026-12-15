@@ -588,7 +588,7 @@ class DuplicateSaleTest extends TestCase {
 	public function test_checkout_refused_as_a_duplicate_is_completed_from_the_approved_sale(): void {
 		list( $result, $order ) = $this->checkout( array(
 			array( 400, array( 'type' => 'inputError', 'error_code' => 'E_DUPLICATE', 'message' => 'Duplicate order' ) ),
-			$this->query_response( $this->transaction() ),
+			$this->query_response( $this->transaction( array( 'email' => 'jane@example.com' ) ) ),
 		) );
 
 		$this->assertSame( 'success', $result['result'] );
@@ -973,5 +973,29 @@ class DuplicateSaleTest extends TestCase {
 		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
 
 		$this->assertSame( 3, $order->saved_meta['_nmi_unconfirmed_charge_attempts'] );
+	}
+
+	public function test_a_sale_without_an_email_blocks_but_does_not_pay_an_order_whose_emails_are_known(): void {
+		// Another store on the account may send sales without an email.
+		$this->fake_nmi( $this->query_response( $this->transaction() ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge']       = time() - 3600;
+		$order->meta['_nmi_unconfirmed_charge_email'] = array( 'buyer@example.com' );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $response );
+		$this->assertSame( 'unconfirmed_charge', $response->get_error_code() );
+	}
+
+	public function test_a_sale_with_the_orders_email_is_still_used(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'email' => 'buyer@example.com' ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge']       = time() - 3600;
+		$order->meta['_nmi_unconfirmed_charge_email'] = array( 'buyer@example.com' );
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( '12933150822', $response['id'] );
 	}
 }

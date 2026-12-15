@@ -199,7 +199,9 @@ class WC_NMI_Privacy extends WC_Abstract_Privacy {
 	public function is_retention_expired( $created_date ) {
 		$retention  = wc_parse_relative_date_option( get_option( 'woocommerce_gateway_nmi_retention' ) );
 		$is_expired = false;
-		$time_span  = time() - strtotime( $created_date );
+		// maybe_handle_order() passes a timestamp; strtotime() of one is false, which made every order count as expired.
+		$created    = is_numeric( $created_date ) ? (int) $created_date : strtotime( (string) $created_date );
+		$time_span  = time() - (int) $created;
 
 		if ( empty( $retention['number'] ) || empty( $created_date ) ) {
 			return false;

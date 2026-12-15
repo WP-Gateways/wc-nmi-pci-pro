@@ -1,6 +1,7 @@
 <?php
 namespace WCNMI\Tests;
 
+use Brain\Monkey\Functions;
 use WCNMI\Tests\Fakes\FakeOrder;
 
 /**
@@ -65,5 +66,31 @@ class PrivacyEraserTest extends TestCase {
 		list( $removed ) = $this->erase( $this->order( array() ) );
 
 		$this->assertFalse( $removed );
+	}
+
+	// -----------------------------------------------------------------------
+	// Retention: maybe_handle_order() passes the order's creation timestamp.
+	// -----------------------------------------------------------------------
+
+	private function retention( string $number, string $unit ): \WC_NMI_Privacy {
+		Functions\when( 'get_option' )->justReturn( array( 'number' => $number, 'unit' => $unit ) );
+		Functions\when( 'wc_parse_relative_date_option' )->returnArg();
+		return ( new \ReflectionClass( \WC_NMI_Privacy::class ) )->newInstanceWithoutConstructor();
+	}
+
+	public function test_an_order_inside_the_retention_period_is_not_expired(): void {
+		$this->assertFalse( $this->retention( '30', 'days' )->is_retention_expired( time() - DAY_IN_SECONDS ) );
+	}
+
+	public function test_an_order_past_the_retention_period_is_expired(): void {
+		$this->assertTrue( $this->retention( '30', 'days' )->is_retention_expired( time() - 31 * DAY_IN_SECONDS ) );
+	}
+
+	public function test_a_date_string_still_works(): void {
+		$this->assertFalse( $this->retention( '30', 'days' )->is_retention_expired( gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
+	}
+
+	public function test_without_a_retention_period_nothing_is_expired(): void {
+		$this->assertFalse( $this->retention( '', 'days' )->is_retention_expired( time() - 400 * DAY_IN_SECONDS ) );
 	}
 }

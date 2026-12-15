@@ -953,4 +953,25 @@ class DuplicateSaleTest extends TestCase {
 		}, $this->nmi_requests ) );
 		$this->assertSame( '12933150822', $response['id'] );
 	}
+
+	public function test_the_first_charge_counts_one_attempt(): void {
+		$this->fake_nmi();
+		$order = $this->order();
+
+		WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) );
+
+		$this->assertSame( 1, $order->saved_meta['_nmi_unconfirmed_charge_attempts'] );
+	}
+
+	public function test_a_charge_sent_on_a_flagged_order_counts_another_attempt(): void {
+		$this->fake_nmi( $this->query_response() );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge']          = time() - 3600;
+		$order->meta['_nmi_unconfirmed_charge_order_id'] = array( self::ORDER_NUMBER );
+		$order->meta['_nmi_unconfirmed_charge_attempts'] = 2;
+
+		$this->assertNull( WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00' ) ) );
+
+		$this->assertSame( 3, $order->saved_meta['_nmi_unconfirmed_charge_attempts'] );
+	}
 }

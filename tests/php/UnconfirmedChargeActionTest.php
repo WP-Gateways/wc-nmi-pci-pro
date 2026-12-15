@@ -19,7 +19,10 @@ class UnconfirmedChargeActionTest extends TestCase {
 		$order->meta['_nmi_unconfirmed_charge_email'] = array( 'buyer@example.com' );
 		$order->meta['_nmi_unconfirmed_charge_order_id'] = array( '20091' );
 		$order->meta['_nmi_unconfirmed_charge_erased']   = 1;
+		$order->meta['_nmi_unconfirmed_charge_attempts'] = 2;
 		$order->saved_meta = $order->meta;
+		// The order page the merchant submitted showed these attempts.
+		$_POST['wc_nmi_charge_attempts'] = '2';
 		return $order;
 	}
 
@@ -28,6 +31,7 @@ class UnconfirmedChargeActionTest extends TestCase {
 
 		$this->assertNotFalse( has_filter( 'woocommerce_order_actions', array( WC_NMI_PCI_Duplicate_Sale::class, 'add_order_action' ) ) );
 		$this->assertNotFalse( has_action( 'woocommerce_order_action_wc_nmi_allow_charge', array( WC_NMI_PCI_Duplicate_Sale::class, 'allow_charge' ) ) );
+		$this->assertNotFalse( has_action( 'woocommerce_order_actions_end', array( WC_NMI_PCI_Duplicate_Sale::class, 'render_attempts_field' ) ) );
 	}
 
 	public function test_a_flagged_order_offers_the_action(): void {
@@ -86,6 +90,52 @@ class UnconfirmedChargeActionTest extends TestCase {
 
 		$this->assertSame( array( true ), $held, 'No charge can start between the check and the save.' );
 		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_the_order_page_carries_the_attempts_the_merchant_sees(): void {
+		$order = $this->flagged_order();
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		ob_start();
+		WC_NMI_PCI_Duplicate_Sale::render_attempts_field( $order->get_id() );
+
+		$this->assertSame( '<input type="hidden" name="wc_nmi_charge_attempts" value="2" />', trim( ob_get_clean() ) );
+	}
+
+	public function test_an_order_that_is_not_flagged_carries_no_attempts(): void {
+		Functions\when( 'wc_get_order' )->justReturn( new FakeOrder() );
+
+		ob_start();
+		WC_NMI_PCI_Duplicate_Sale::render_attempts_field( 1 );
+
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	public function test_the_action_refuses_when_an_attempt_was_made_after_the_page_was_shown(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$order   = $this->flagged_order();
+		$current = clone $order;
+		// The customer tried again (and it timed out) while the merchant was checking NMI.
+		$current->meta['_nmi_unconfirmed_charge_attempts'] = 3;
+		Functions\when( 'wc_get_order' )->justReturn( $current );
+
+		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
+
+		$this->assertNotEmpty( $order->get_meta( '_nmi_unconfirmed_charge' ) );
+		$this->assertSame( 0, $order->save_count );
+		$this->assertStringContainsString( 'another payment attempt', implode( ' ', $order->notes ) );
+		$this->assertSame( array(), $this->wpdb->rows );
+	}
+
+	public function test_the_action_refuses_without_the_attempts_the_merchant_saw(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$order = $this->flagged_order();
+		unset( $_POST['wc_nmi_charge_attempts'] );
+
+		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
+
+		$this->assertNotEmpty( $order->get_meta( '_nmi_unconfirmed_charge' ) );
+		$this->assertSame( 0, $order->save_count );
 	}
 
 	public function test_a_user_who_cannot_edit_orders_cannot_clear_the_flag(): void {

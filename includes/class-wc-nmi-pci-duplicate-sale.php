@@ -30,10 +30,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class WC_NMI_PCI_Duplicate_Sale {
 
 	/**
-	 * The order meta that flags an order whose charge got no clear answer: when, and the billing emails and order IDs
-	 * its charges were sent with (an earlier sale is matched by them), and whether the eraser removed those emails.
+	 * The order meta that flags an order whose charge got no clear answer: when, the billing emails and order IDs its
+	 * charges were sent with (an earlier sale is matched by them), whether the eraser removed those emails, and how many
+	 * charges were sent while it was flagged.
 	 */
-	const FLAG_KEYS = array( '_nmi_unconfirmed_charge', '_nmi_unconfirmed_charge_email', '_nmi_unconfirmed_charge_order_id', '_nmi_unconfirmed_charge_erased' );
+	const FLAG_KEYS = array( '_nmi_unconfirmed_charge', '_nmi_unconfirmed_charge_email', '_nmi_unconfirmed_charge_order_id', '_nmi_unconfirmed_charge_erased', '_nmi_unconfirmed_charge_attempts' );
 
 	/**
 	 * How long an order's charge lock is held at most: the lookups and the charge time out after 45 seconds each. A
@@ -62,6 +63,19 @@ class WC_NMI_PCI_Duplicate_Sale {
 	public static function init() {
 		add_filter( 'woocommerce_order_actions', array( __CLASS__, 'add_order_action' ), 10, 2 );
 		add_action( 'woocommerce_order_action_wc_nmi_allow_charge', array( __CLASS__, 'allow_charge' ) );
+		add_action( 'woocommerce_order_actions_end', array( __CLASS__, 'render_attempts_field' ) );
+	}
+
+	/**
+	 * Puts the attempts the merchant sees into the order page, so the action can tell if another was made since.
+	 *
+	 * @param int $order_id
+	 */
+	public static function render_attempts_field( $order_id ) {
+		$order = wc_get_order( $order_id );
+		if ( $order && $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
+			printf( '<input type="hidden" name="wc_nmi_charge_attempts" value="%d" />', (int) $order->get_meta( '_nmi_unconfirmed_charge_attempts' ) );
+		}
 	}
 
 	/**
@@ -93,6 +107,13 @@ class WC_NMI_PCI_Duplicate_Sale {
 		// The flag is also set while a charge is on its way to NMI: clearing it then would let another charge through.
 		if ( ! self::lock( $order ) ) {
 			$order->add_order_note( __( 'A payment for this order is being processed right now, so NMI was not allowed to charge it again. Check the order again in a few minutes.', 'wc-nmi' ), 0, true );
+			return;
+		}
+		// The merchant checked NMI for the attempts the order page showed: one made since (and maybe paid) wasn't checked.
+		$seen = isset( $_POST['wc_nmi_charge_attempts'] ) ? (int) $_POST['wc_nmi_charge_attempts'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked by the order save.
+		if ( $seen !== (int) self::reload( $order )->get_meta( '_nmi_unconfirmed_charge_attempts' ) ) {
+			self::unlock( $order );
+			$order->add_order_note( __( 'NMI was not allowed to charge this order again: there was another payment attempt for it since the order page was opened. Check the order number in NMI again, then reload the order before choosing the action.', 'wc-nmi' ), 0, true );
 			return;
 		}
 		foreach ( self::FLAG_KEYS as $key ) {
@@ -208,6 +229,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 				$order->update_meta_data( '_nmi_unconfirmed_charge_email', array_merge( $saved, array( $email ) ) );
 			}
 			$order->update_meta_data( '_nmi_unconfirmed_charge_order_id', self::attempt_order_ids( $order, $request ) );
+			$order->update_meta_data( '_nmi_unconfirmed_charge_attempts', (int) $order->get_meta( '_nmi_unconfirmed_charge_attempts' ) + 1 );
 			$order->save();
 			return null;
 		}
@@ -301,6 +323,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 		$order->update_meta_data( '_nmi_unconfirmed_charge', time() );
 		$order->update_meta_data( '_nmi_unconfirmed_charge_email', array( self::get_sent_email( $order, $request ) ) );
 		$order->update_meta_data( '_nmi_unconfirmed_charge_order_id', array( self::get_nmi_order_id( $order, $request ) ) );
+		$order->update_meta_data( '_nmi_unconfirmed_charge_attempts', 1 );
 	}
 
 	/**

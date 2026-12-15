@@ -748,9 +748,10 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			// Another request (a reload) may have found this attempt's sale in NMI and recorded it meanwhile: paid, or
 			// on hold with an authorization. Or its own charge is still on its way to NMI and may pay the order.
-			$current     = wc_get_order( $order->get_id() );
+			// Read past this request's caches: they still show the order as this request loaded it.
+			$current     = WC_NMI_PCI_Duplicate_Sale::reload( $order );
 			$other_owner = WC_NMI_PCI_Duplicate_Sale::is_other_request( $response );
-			if ( ! $other_owner && ( ! $current || ( ! $current->is_paid() && '' === (string) $current->get_transaction_id() ) ) ) {
+			if ( ! $other_owner && ! $current->is_paid() && '' === (string) $current->get_transaction_id() ) {
 				$order->update_status( 'failed' );
 			}
 

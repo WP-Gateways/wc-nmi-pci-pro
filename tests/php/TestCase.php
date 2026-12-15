@@ -37,6 +37,8 @@ abstract class TestCase extends PHPUnitTestCase {
 		}
 		// The order as saved: tests that care return another copy.
 		Monkey\Functions\when( 'wc_get_order' )->justReturn( false );
+		// Reading the order as saved clears its caches first: tests that care track the call.
+		Monkey\Functions\when( 'clean_post_cache' )->justReturn( null );
 	}
 
 	protected function tearDown(): void {

@@ -509,4 +509,29 @@ class ProcessPaymentTest extends TestCase {
 		$this->assertSame( 'fail', $result['result'] );
 		$this->assertSame( array(), $this->nmi_requests );
 	}
+
+	public function test_an_unclear_attempt_does_not_fail_an_order_another_request_paid_meanwhile(): void {
+		// A reload found this attempt's sale in NMI and recorded it while this request still waited for NMI's reply.
+		$this->post_collect_js_token();
+		$paid         = new FakeOrder();
+		$paid->status = 'processing';
+		Functions\when( 'wc_get_order' )->alias( function () use ( $paid ) {
+			return $this->nmi_requests ? $paid : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$result = $this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'fail', $result['result'] );
+		$this->assertSame( 'pending', $this->order->status, 'The paid order is not saved as Failed.' );
+	}
+
+	public function test_an_unclear_attempt_fails_an_unpaid_order(): void {
+		$this->post_collect_js_token();
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'failed', $this->order->status );
+	}
 }

@@ -746,7 +746,11 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			do_action( 'wc_gateway_nmi_process_payment_error', $e, $order );
 
-			$order->update_status( 'failed' );
+			// Another request (a reload) may have found this attempt's sale in NMI and paid the order meanwhile.
+			$current = wc_get_order( $order->get_id() );
+			if ( ! $current || ! $current->is_paid() ) {
+				$order->update_status( 'failed' );
+			}
 
 			return array(
 				'result'   => 'fail',

@@ -173,7 +173,12 @@ class WC_NMI_Privacy extends WC_Abstract_Privacy {
 			return array( false, true, array( sprintf( __( 'Order ID %d is less than set retention days. Personal data retained. (NMI)', 'wc-nmi' ), $order->get_id() ) ) );
 		}
 
-		if ( empty( $nmi_charge_id ) ) {
+		// The billing emails a flagged order's charges were sent with. The flag itself stays, so the order still isn't
+		// charged twice.
+		$attempt_emails = $order->get_meta( '_nmi_unconfirmed_charge_email' );
+		$order->delete_meta_data( '_nmi_unconfirmed_charge_email' );
+
+		if ( empty( $nmi_charge_id ) && empty( $attempt_emails ) ) {
 			return array( false, false, array() );
 		}
 

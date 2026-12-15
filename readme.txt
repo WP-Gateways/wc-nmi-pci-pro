@@ -110,6 +110,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Added a check before charging an order whose earlier payment attempt got no clear answer from NMI (for example, a timeout): the earlier payment is used if it went through, and the order is not charged again while that can't be checked or a different earlier payment for it still stands
 * Added an "Allow NMI to charge this order again" order action, for an order that can't be charged again because its earlier payment attempt couldn't be checked (for example, when NMI's Query API refuses the Private Key)
 * Changed the duplicate recovery to use only a payment from the last two days, for the same customer, that is not already recorded on another order and still holds the customer's money
+* Fixed a checkout whose reply from NMI timed out marking the order Failed after a second attempt had already paid it with that charge
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

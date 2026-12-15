@@ -647,4 +647,40 @@ class DuplicateSaleTest extends TestCase {
 			$this->assertMatchesRegularExpression( '/WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt\( \$this, \$order, [^;]+;\n\s*if \( null === \$response \) \{\n\s*$/', $before, "Every sale request in $file is preceded by the earlier-attempt check." );
 		}
 	}
+
+	// -----------------------------------------------------------------------
+	// The order ID sent to NMI is the one looked up, also when a filter changed it.
+	// -----------------------------------------------------------------------
+
+	public function test_a_duplicate_is_looked_up_by_the_order_id_sent_to_nmi(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'order_id' => 'WEB-' . self::ORDER_NUMBER ) ) ) );
+
+		$response = $this->recover( $this->card_gateway(), $this->duplicate(), $this->order(), 'sale', '10.00', array( 'order_details' => array( 'id' => 'WEB-' . self::ORDER_NUMBER ) ) );
+
+		$this->assertSame( 'WEB-' . self::ORDER_NUMBER, $this->nmi_requests[0]['body']['order_id'] );
+		$this->assertSame( '12933150822', $response['id'] );
+	}
+
+	public function test_a_flagged_order_is_looked_up_by_the_order_id_sent_to_nmi(): void {
+		$this->fake_nmi( $this->query_response( $this->transaction( array( 'order_id' => 'WEB-' . self::ORDER_NUMBER ) ) ) );
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+
+		$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this->card_gateway(), $order, 'sale', array( 'amount' => '10.00', 'order_details' => array( 'id' => 'WEB-' . self::ORDER_NUMBER ) ) );
+
+		$this->assertSame( 'WEB-' . self::ORDER_NUMBER, $this->nmi_requests[0]['body']['order_id'] );
+		$this->assertSame( '12933150822', $response['id'] );
+	}
+
+	public function test_a_gateway_rejection_as_a_duplicate_keeps_the_order_flagged(): void {
+		// NMI's catch-all 300 also reports an identical earlier sale ("Duplicate transaction REFID:..."), which went through.
+		$this->fake_nmi();
+		$order = $this->order();
+		$order->meta['_nmi_unconfirmed_charge'] = time() - 3600;
+		$order->saved_meta['_nmi_unconfirmed_charge'] = $order->meta['_nmi_unconfirmed_charge'];
+
+		$this->recover( $this->card_gateway(), new WP_Error( 'error_response', 'Duplicate transaction REFID:3154123', array( 'response' => '3', 'response_code' => '300', 'response_text' => 'Duplicate transaction REFID:3154123' ) ), $order );
+
+		$this->assertNotEmpty( $order->saved_meta['_nmi_unconfirmed_charge'] ?? '' );
+	}
 }

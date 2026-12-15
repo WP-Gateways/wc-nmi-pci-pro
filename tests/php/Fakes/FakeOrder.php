@@ -111,6 +111,10 @@ class FakeOrder {
 		return in_array( $this->status, (array) $status, true );
 	}
 
+	public function is_paid() {
+		return in_array( $this->status, array( 'processing', 'completed' ), true );
+	}
+
 	public function update_status( $status, $note = '' ) {
 		$this->status = $status;
 		if ( '' !== $note ) {

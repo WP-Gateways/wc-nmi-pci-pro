@@ -115,7 +115,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 			return null;
 		}
 
-		$order_number = (string) $order->get_order_number();
+		$order_number = self::get_nmi_order_id( $order, $request );
 		$transactions = self::query( $gateway, $order_number, min( $flagged - DAY_IN_SECONDS, time() - 2 * DAY_IN_SECONDS ) );
 		$standing     = array();
 		$matches      = array();
@@ -179,6 +179,10 @@ class WC_NMI_PCI_Duplicate_Sale {
 		}
 		if ( 'error_response' === $code ) {
 			$data = $error->get_error_data();
+			// The catch-all 300 also reports an identical earlier sale ("Duplicate transaction"), which went through.
+			if ( is_array( $data ) && false !== stripos( (string) ( $data['response_text'] ?? '' ), 'duplicate' ) ) {
+				return false;
+			}
 			return in_array( (int) ( is_array( $data ) ? ( $data['response_code'] ?? 0 ) : 0 ), array( 300, 410, 411, 440, 441, 460, 461 ), true );
 		}
 
@@ -300,7 +304,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @return array|WP_Error
 	 */
 	protected static function recover_duplicate( $gateway, $response, $order, $trans_type, $request ) {
-		$order_number = (string) $order->get_order_number();
+		$order_number = self::get_nmi_order_id( $order, $request );
 		$matches      = self::find_approved( $gateway, $order, $trans_type, $request, time() - 2 * DAY_IN_SECONDS );
 
 		if ( is_wp_error( $matches ) ) {
@@ -330,7 +334,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 * @return array[]|WP_Error Pairs of [ transaction, action ].
 	 */
 	protected static function find_approved( $gateway, $order, $trans_type, $request, $since ) {
-		$order_number = (string) $order->get_order_number();
+		$order_number = self::get_nmi_order_id( $order, $request );
 		$transactions = self::query( $gateway, $order_number, $since );
 
 		if ( is_wp_error( $transactions ) ) {
@@ -344,6 +348,17 @@ class WC_NMI_PCI_Duplicate_Sale {
 			}
 		}
 		return $matches;
+	}
+
+	/**
+	 * The order ID the charge is sent to NMI with: the order number, unless a wc_nmi_v5_request_args filter changed it.
+	 *
+	 * @param WC_Order $order
+	 * @param array    $request The charge's arguments.
+	 * @return string
+	 */
+	protected static function get_nmi_order_id( $order, $request ) {
+		return (string) ( $request['order_details']['id'] ?? $order->get_order_number() );
 	}
 
 	/**

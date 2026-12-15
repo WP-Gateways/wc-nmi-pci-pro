@@ -105,6 +105,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 
 = 2.0.1 =
 * Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
+* Changed the order note for a cancelled, uncaptured payment to say the charge was voided rather than refunded
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

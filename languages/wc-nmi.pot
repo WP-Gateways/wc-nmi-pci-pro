@@ -112,12 +112,12 @@ msgid "NMI charge captured for %s (Charge ID: %s)."
 msgstr ""
 
 #: gateway.php:433
-msgid "Unable to refund charge!"
+msgid "Unable to void charge!"
 msgstr ""
 
 #: gateway.php:435
 #, php-format
-msgid "NMI charge refunded (Charge ID: %s)."
+msgid "NMI charge voided (Charge ID: %s)."
 msgstr ""
 
 #: includes/class-wc-gateway-nmi.php:48

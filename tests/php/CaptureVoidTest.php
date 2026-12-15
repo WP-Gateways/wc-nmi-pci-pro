@@ -196,6 +196,22 @@ class CaptureVoidTest extends TestCase {
 		$this->assertStringContainsString( 'Unable to', end( $this->order->notes ) );
 	}
 
+	public function test_the_void_notes_say_voided_not_refunded(): void {
+		$this->fake_nmi( array( 200, $this->nmi_transaction( array( 'status' => 'canceled' ) ) ) );
+
+		$this->plugin()->cancel_payment( $this->order->get_id() );
+
+		$this->assertSame( 'NMI charge voided (Charge ID: 12803215126).', end( $this->order->notes ) );
+	}
+
+	public function test_a_failed_void_note_says_void(): void {
+		$this->fake_nmi( array( 200, '' ) );
+
+		$this->plugin()->cancel_payment( $this->order->get_id() );
+
+		$this->assertStringStartsWith( 'Unable to void charge!', end( $this->order->notes ) );
+	}
+
 	public function test_a_captured_charge_is_not_voided(): void {
 		$this->order->meta['_nmi_charge_captured'] = 'yes';
 		$this->fake_nmi();

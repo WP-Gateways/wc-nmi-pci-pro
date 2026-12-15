@@ -466,9 +466,9 @@ class WC_NMI_PCI {
 				}
 
 				if ( is_wp_error( $response ) ) {
-					$order->add_order_note( __( 'Unable to refund charge!', 'wc-nmi' ) . ' ' . $response->get_error_message() );
+					$order->add_order_note( __( 'Unable to void charge!', 'wc-nmi' ) . ' ' . $response->get_error_message() );
 				} else {
-					$cancel_message = sprintf( __( 'NMI charge refunded (Charge ID: %s).', 'wc-nmi' ), $response['id'] );
+					$cancel_message = sprintf( __( 'NMI charge voided (Charge ID: %s).', 'wc-nmi' ), $response['id'] );
 					$order->add_order_note( $cancel_message );
 					$gateway->log( "Success: $cancel_message" );
 

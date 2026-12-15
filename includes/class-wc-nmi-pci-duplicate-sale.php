@@ -36,10 +36,10 @@ class WC_NMI_PCI_Duplicate_Sale {
 	const FLAG_KEYS = array( '_nmi_unconfirmed_charge', '_nmi_unconfirmed_charge_email', '_nmi_unconfirmed_charge_order_id', '_nmi_unconfirmed_charge_erased' );
 
 	/**
-	 * How long a charge on its way to NMI keeps another charge for the order from starting (the request times out
-	 * after 45 seconds).
+	 * How long an order's charge lock is held at most: the lookups and the charge time out after 45 seconds each. A
+	 * lock older than this was left by a request cut off before its answer.
 	 */
-	const IN_PROGRESS_SECONDS = 120;
+	const LOCK_SECONDS = 300;
 
 	/**
 	 * Hooks the order action that clears the flag.
@@ -75,9 +75,10 @@ class WC_NMI_PCI_Duplicate_Sale {
 		if ( ! current_user_can( 'edit_shop_orders' ) || ! $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
 			return;
 		}
-		foreach ( array_merge( self::FLAG_KEYS, array( '_nmi_charge_in_progress' ) ) as $key ) {
+		foreach ( self::FLAG_KEYS as $key ) {
 			$order->delete_meta_data( $key );
 		}
+		self::unlock( $order );
 		$order->add_order_note( __( 'NMI is allowed to charge this order again. Its next payment is charged without checking the earlier attempt that got no clear answer.', 'wc-nmi' ), 0, true );
 		$order->save();
 	}
@@ -122,18 +123,19 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 *                             null to go ahead with the charge.
 	 */
 	public static function check_earlier_attempt( $gateway, $order, $trans_type, $request ) {
+		// Held until the charge has its answer: another request's charge for the order (a reload) may not have reached
+		// NMI yet, so a lookup couldn't tell.
+		if ( ! self::lock( $order ) ) {
+			$gateway->log( sprintf( 'Info: order %s has a charge still waiting for NMI; not charging again.', $order->get_order_number() ) );
+
+			return new WP_Error( 'charge_in_progress', __( 'A payment for this order is still being processed. Please wait a few minutes, then check your order before trying again.', 'wc-nmi' ) );
+		}
+
 		if ( ! $flagged = (int) $order->get_meta( '_nmi_unconfirmed_charge' ) ) {
 			// Saved before the sale is sent, so a request cut off before its reply leaves the order flagged.
 			self::flag( $order, $request );
-			self::start_charge( $order );
+			$order->save();
 			return null;
-		}
-
-		// Another request's charge for the order (a reload) may not have reached NMI yet, so a lookup can't tell.
-		if ( (int) $order->get_meta( '_nmi_charge_in_progress' ) > time() - self::IN_PROGRESS_SECONDS ) {
-			$gateway->log( sprintf( 'Info: order %s has a charge still waiting for NMI; not charging again.', $order->get_order_number() ) );
-
-			return new WP_Error( 'charge_in_progress', __( 'A payment for this order is still being processed. Please wait a minute, then check your order before trying again.', 'wc-nmi' ) );
 		}
 
 		$order_ids    = self::attempt_order_ids( $order, $request );
@@ -166,7 +168,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 				$order->update_meta_data( '_nmi_unconfirmed_charge_email', array_merge( $saved, array( $email ) ) );
 			}
 			$order->update_meta_data( '_nmi_unconfirmed_charge_order_id', self::attempt_order_ids( $order, $request ) );
-			self::start_charge( $order );
+			$order->save();
 			return null;
 		}
 
@@ -175,6 +177,8 @@ class WC_NMI_PCI_Duplicate_Sale {
 		if ( 1 !== count( $standing ) || 1 !== count( $matches ) ) {
 			$order->add_order_note( sprintf( __( 'An earlier payment attempt for order number %s got no clear answer from NMI, and it could not be checked now, so the customer was not charged again. Check this order number in NMI.', 'wc-nmi' ), $order_number ) . ' ' . self::allow_charge_hint() );
 			$gateway->log( sprintf( 'Info: order %s has an unconfirmed earlier charge that could not be checked; not charging.', $order_number ) );
+
+			self::unlock( $order );
 
 			return new WP_Error( 'unconfirmed_charge', __( 'This payment may already have gone through. Please check with the store before trying again.', 'wc-nmi' ) );
 		}
@@ -227,7 +231,7 @@ class WC_NMI_PCI_Duplicate_Sale {
 	 */
 	protected static function remember_outcome( $order, $response, $request ) {
 		// The charge has its answer: another one for the order can be looked up.
-		$order->delete_meta_data( '_nmi_charge_in_progress' );
+		self::unlock( $order );
 
 		if ( is_wp_error( $response ) ? self::charge_was_refused( $response ) : self::is_payment( $response ) ) {
 			foreach ( self::FLAG_KEYS as $key ) {
@@ -259,13 +263,49 @@ class WC_NMI_PCI_Duplicate_Sale {
 	}
 
 	/**
-	 * Marks a charge as on its way to NMI and saves the order, before the charge is sent.
+	 * Takes the order's charge lock, so only one request at a time looks an order up and charges it. A row inserted
+	 * with INSERT IGNORE on the options table's unique name is atomic. A lock older than LOCK_SECONDS is taken over.
+	 *
+	 * @param WC_Order $order
+	 * @return bool Whether the lock was taken.
+	 */
+	protected static function lock( $order ) {
+		global $wpdb;
+		$name = self::lock_name( $order );
+
+		for ( $try = 0; $try < 2; $try++ ) {
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, (string) time() ) );
+			if ( 1 === (int) $wpdb->rows_affected ) {
+				return true;
+			}
+
+			$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+			if ( null !== $held && (int) $held > time() - self::LOCK_SECONDS ) {
+				return false;
+			}
+			// Left by a request cut off before its answer (or just released): take it over, unless another request
+			// already has.
+			$wpdb->delete( $wpdb->options, array( 'option_name' => $name, 'option_value' => (string) $held ) );
+		}
+		return false;
+	}
+
+	/**
+	 * Releases the order's charge lock.
 	 *
 	 * @param WC_Order $order
 	 */
-	protected static function start_charge( $order ) {
-		$order->update_meta_data( '_nmi_charge_in_progress', time() );
-		$order->save();
+	protected static function unlock( $order ) {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => self::lock_name( $order ) ) );
+	}
+
+	/**
+	 * @param WC_Order $order
+	 * @return string
+	 */
+	protected static function lock_name( $order ) {
+		return 'wc_nmi_charge_lock_' . $order->get_id();
 	}
 
 	/**

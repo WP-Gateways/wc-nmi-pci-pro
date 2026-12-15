@@ -550,4 +550,17 @@ class ProcessPaymentTest extends TestCase {
 
 		$this->assertSame( 'pending', $this->order->status, 'The held order is not saved as Failed.' );
 	}
+
+	public function test_a_checkout_while_another_charge_for_the_order_is_on_its_way_is_not_failed(): void {
+		$this->post_collect_js_token();
+		$this->fake_nmi();
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $this->order->get_id() ] = (string) time();
+
+		$result = $this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'fail', $result['result'] );
+		$this->assertSame( array(), $this->nmi_requests, 'No charge.' );
+		$this->assertSame( 'pending', $this->order->status, 'The other request may still pay it.' );
+		$this->assertStringContainsString( 'still being processed', $this->notices[0] );
+	}
 }

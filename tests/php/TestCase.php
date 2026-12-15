@@ -11,6 +11,11 @@ use ReflectionMethod;
  */
 abstract class TestCase extends PHPUnitTestCase {
 
+	/**
+	 * @var Fakes\FakeWpdb
+	 */
+	protected $wpdb;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -19,6 +24,9 @@ abstract class TestCase extends PHPUnitTestCase {
 
 		$_POST = array();
 		$_GET  = array();
+
+		// The charge lock's options table.
+		$GLOBALS['wpdb'] = $this->wpdb = new Fakes\FakeWpdb();
 	}
 
 	protected function tearDown(): void {

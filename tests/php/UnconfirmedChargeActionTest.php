@@ -50,9 +50,11 @@ class UnconfirmedChargeActionTest extends TestCase {
 	public function test_the_action_clears_the_flag_and_notes_it(): void {
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$order = $this->flagged_order();
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $order->get_id() ] = (string) time();
 
 		WC_NMI_PCI_Duplicate_Sale::allow_charge( $order );
 
+		$this->assertSame( array(), $this->wpdb->rows, 'A charge lock left behind goes too.' );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge', $order->saved_meta );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_email', $order->saved_meta );
 		$this->assertArrayNotHasKey( '_nmi_unconfirmed_charge_erased', $order->saved_meta );

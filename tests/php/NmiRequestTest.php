@@ -117,6 +117,22 @@ class NmiRequestTest extends TestCase {
 		$this->assertSame( array( 'id' => '20091' ), $body['order_details'] );
 	}
 
+	public function test_a_group_left_empty_is_not_sent(): void {
+		// Once an empty IP or every blank address field is dropped, the group must go too, as json_encode()
+		// would send it as [] instead of an object.
+		$this->fake_nmi( array( 200, $this->nmi_transaction() ) );
+		$gateway = $this->nmi();
+
+		$gateway->nmi_request( 'POST:sale', array(
+			'amount'           => '1.00',
+			'order_details'    => array( 'ip_address' => '' ),
+			'billing_address'  => array( 'first_name' => '', 'last_name' => ' ' ),
+			'shipping_address' => array( 'phone' => '' ),
+		) );
+
+		$this->assertSame( array( 'amount' => '1.00' ), $this->nmi_requests[0]['body'] );
+	}
+
 	public function test_a_long_order_description_is_cut_to_255_bytes(): void {
 		// NMI rejects an order_description over 255 bytes (E_INVALID_SUBMISSION), e.g. with line items on a large order.
 		$this->fake_nmi( array( 200, $this->nmi_transaction() ), array( 200, $this->nmi_transaction() ) );

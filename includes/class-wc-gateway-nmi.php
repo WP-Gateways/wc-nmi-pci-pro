@@ -971,6 +971,13 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			unset( $args['order_details']['ip_address'] );
 		}
 
+		// A group left empty would be sent as [] instead of an object.
+		foreach ( array( 'billing_address', 'shipping_address', 'order_details' ) as $group ) {
+			if ( isset( $args[ $group ] ) && array() === $args[ $group ] ) {
+				unset( $args[ $group ] );
+			}
+		}
+
 		// NMI rejects an order description over 255 bytes, which line items on a large order can reach.
 		if ( isset( $args['order_details']['order_description'] ) ) {
 			$args['order_details']['order_description'] = $this->limit_bytes( $args['order_details']['order_description'], 255 );

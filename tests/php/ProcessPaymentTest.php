@@ -358,14 +358,12 @@ class ProcessPaymentTest extends TestCase {
 			'first_name' => 'Jane',
 			'last_name'  => 'Buyer',
 			'address1'   => '1 Main St',
-			'address2'   => '',
 			'city'       => 'Austin',
 			'state'      => 'TX',
 			'country'    => 'US',
 			'zip'        => '77777',
 			'email'      => 'jane@example.com',
 			'phone'      => '5551234567',
-			'company'    => '',
 		), $body['billing_address'] );
 		$this->assertSame( array(
 			'first_name' => 'Jim',

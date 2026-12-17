@@ -926,10 +926,16 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			if ( ! empty( $args[ $address ]['country'] ) && empty( $args[ $address ]['state'] ) ) {
 				$args[ $address ]['state'] = 'NA';
 			}
-			// NMI rejects an empty phone, which is optional at checkout and in wallet payment sheets.
-			if ( isset( $args[ $address ]['phone'] ) && '' === trim( (string) $args[ $address ]['phone'] ) ) {
-				unset( $args[ $address ]['phone'] );
+			// NMI rejects an empty name, address, city, ZIP or phone, but accepts one left out: stores often
+			// remove address fields (virtual products, countries without a postcode).
+			if ( isset( $args[ $address ] ) && is_array( $args[ $address ] ) ) {
+				$args[ $address ] = $this->without_empty_values( $args[ $address ] );
 			}
+		}
+
+		// NMI rejects an empty IP address, which WooCommerce gives when it can't read a valid one.
+		if ( isset( $args['order_details']['ip_address'] ) && '' === trim( (string) $args['order_details']['ip_address'] ) ) {
+			unset( $args['order_details']['ip_address'] );
 		}
 
 		// NMI rejects an order description over 255 bytes, which line items on a large order can reach.
@@ -1105,6 +1111,20 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 		$this->log( 'Success: ' . wp_strip_all_tags( $refund_message ) );
 		return true;
+	}
+
+
+	/**
+	 * Drops the empty values (blank strings and null) of a flat list of request fields.
+	 *
+	 * @param array $fields Fields.
+	 *
+	 * @return array
+	 */
+	public function without_empty_values( $fields ) {
+		return array_filter( $fields, function ( $value ) {
+			return ! ( null === $value || ( is_string( $value ) && '' === trim( $value ) ) );
+		} );
 	}
 
 	/**

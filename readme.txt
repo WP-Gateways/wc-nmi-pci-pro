@@ -105,6 +105,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 
 = 2.0.1 =
 * Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
+* Fixed checkout failing with "E_INVALID_SUBMISSION - The provided data is invalid" ("The value must contain more than 1 characters") when the order had an empty name, address, city or ZIP field, for example in a store that removes the address fields or a country without a postcode, or when WooCommerce could not read the customer's IP address; empty fields are now left out of the request
 * Changed the order note for a cancelled, uncaptured payment to say the charge was voided rather than refunded
 * Added recovery of a payment that NMI refuses as a duplicate: when an earlier attempt for the same order went through (for example, after a timeout), the order is completed with that payment instead of being left unpaid
 * Added a check before charging an order whose earlier payment attempt got no clear answer from NMI (for example, a timeout): the earlier payment is used if it went through, and the order is not charged again while that can't be checked or a different earlier payment for it still stands; a second payment for the order also waits while the first is still on its way to NMI

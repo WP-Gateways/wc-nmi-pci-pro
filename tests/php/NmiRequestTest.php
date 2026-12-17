@@ -98,6 +98,25 @@ class NmiRequestTest extends TestCase {
 		$this->assertSame( '5551234567', $this->nmi_requests[1]['body']['billing_address']['phone'] );
 	}
 
+	public function test_empty_address_fields_and_an_empty_ip_are_not_sent(): void {
+		// NMI's v5 API rejects an empty first or last name, address, city, ZIP or IP address with
+		// E_INVALID_SUBMISSION ("The value must contain more than 1 characters"), but accepts them left out
+		// (ticket #67428). Stores selling virtual products often remove the address fields.
+		$this->fake_nmi( array( 200, $this->nmi_transaction() ) );
+		$gateway = $this->nmi();
+
+		$gateway->nmi_request( 'POST:sale', array(
+			'order_details'    => array( 'id' => '20091', 'ip_address' => '' ),
+			'billing_address'  => array( 'first_name' => 'Jane', 'last_name' => '', 'address1' => '', 'address2' => '', 'city' => ' ', 'state' => '', 'country' => 'HK', 'zip' => '', 'email' => 'jane@example.com', 'company' => '' ),
+			'shipping_address' => array( 'first_name' => 'Jane', 'last_name' => '', 'country' => 'HK' ),
+		) );
+
+		$body = $this->nmi_requests[0]['body'];
+		$this->assertSame( array( 'first_name' => 'Jane', 'state' => 'NA', 'country' => 'HK', 'email' => 'jane@example.com' ), $body['billing_address'] );
+		$this->assertSame( array( 'first_name' => 'Jane', 'country' => 'HK', 'state' => 'NA' ), $body['shipping_address'] );
+		$this->assertSame( array( 'id' => '20091' ), $body['order_details'] );
+	}
+
 	public function test_a_long_order_description_is_cut_to_255_bytes(): void {
 		// NMI rejects an order_description over 255 bytes (E_INVALID_SUBMISSION), e.g. with line items on a large order.
 		$this->fake_nmi( array( 200, $this->nmi_transaction() ), array( 200, $this->nmi_transaction() ) );

@@ -3,7 +3,7 @@ Contributors: mohsinoffline
 Donate link: https://wpgateways.com/support/send-payment/
 Tags: nmi, payment gateway, credit card, woocommerce, payments
 Requires at least: 4.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
 Stable tag: 2.0.1
 License: GPLv3
@@ -104,7 +104,9 @@ A valid SSL certificate is required to ensure your customer credit card details 
 == Changelog ==
 
 = 2.0.1 =
+* Fixed the "Could not create PaymentRequestAbstraction" message Collect.js logged in the browser console at checkout
 * Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
+* Fixed checkout failing with "E_INVALID_SUBMISSION - The provided data is invalid" ("The value must contain more than 1 characters") when the order had an empty name, address, city or ZIP field, for example in a store that removes the address fields or a country without a postcode, or when WooCommerce could not read the customer's IP address; empty fields are now left out of the request
 * Changed the order note for a cancelled, uncaptured payment to say the charge was voided rather than refunded
 * Added recovery of a payment that NMI refuses as a duplicate: when an earlier attempt for the same order went through (for example, after a timeout), the order is completed with that payment instead of being left unpaid
 * Added a check before charging an order whose earlier payment attempt got no clear answer from NMI (for example, a timeout): the earlier payment is used if it went through, and the order is not charged again while that can't be checked or a different earlier payment for it still stands; a second payment for the order also waits while the first is still on its way to NMI
@@ -113,6 +115,8 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Fixed an authorized order not being captured on a status change after a privacy erasure request had removed its NMI charge details
 * Changed the duplicate recovery to use only a payment from the last two days, for the same customer, that is not already recorded on another order and still holds the customer's money
 * Fixed a checkout whose reply from NMI timed out marking the order Failed after a second attempt had already paid it with that charge
+* Updated "WC tested up to" header to 11.4
+* Updated "Tested up to" header to 7.2
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

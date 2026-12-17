@@ -477,8 +477,41 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
     public function add_public_key_to_js( $tag, $handle ) {
        if ( 'nmi-collect-js' !== $handle ) return $tag;
-       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '" src', $tag );
+       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '"' . self::collect_js_data_attributes() . ' src', $tag );
     }
+
+	/**
+	 * Country, currency and price attributes for the Collect.js script tag.
+	 *
+	 * When Collect.js loads, it sets up its own Apple Pay button from these, whether or not the page shows one,
+	 * and logs "Could not create PaymentRequestAbstraction" to the console when they're missing. The plugin
+	 * doesn't use that button, but valid values keep the console clean.
+	 *
+	 * @return string Attributes, each with a leading space.
+	 */
+	public static function collect_js_data_attributes() {
+		$wc      = WC();
+		$country = empty( $wc->customer ) ? '' : $wc->customer->get_billing_country();
+		if ( ! $country && ! empty( $wc->countries ) ) {
+			$country = $wc->countries->get_base_country();
+		}
+		$total = empty( $wc->cart ) ? 0 : $wc->cart->get_total( 'edit' );
+
+		$data = array(
+			'country'  => strtoupper( (string) $country ),
+			'currency' => strtoupper( get_woocommerce_currency() ),
+			'price'    => number_format( (float) $total, wc_get_price_decimals(), '.', '' ),
+		);
+
+		$attributes = '';
+		foreach ( $data as $key => $value ) {
+			if ( '' !== $value ) {
+				$attributes .= ' data-' . $key . '="' . esc_attr( $value ) . '"';
+			}
+		}
+
+		return $attributes;
+	}
 
 	/**
 	 * The Collect.js response posted by the checkout, or false.
@@ -926,9 +959,22 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			if ( ! empty( $args[ $address ]['country'] ) && empty( $args[ $address ]['state'] ) ) {
 				$args[ $address ]['state'] = 'NA';
 			}
-			// NMI rejects an empty phone, which is optional at checkout and in wallet payment sheets.
-			if ( isset( $args[ $address ]['phone'] ) && '' === trim( (string) $args[ $address ]['phone'] ) ) {
-				unset( $args[ $address ]['phone'] );
+			// NMI rejects an empty name, address, city, ZIP or phone, but accepts one left out: stores often
+			// remove address fields (virtual products, countries without a postcode).
+			if ( isset( $args[ $address ] ) && is_array( $args[ $address ] ) ) {
+				$args[ $address ] = $this->without_empty_values( $args[ $address ] );
+			}
+		}
+
+		// NMI rejects an empty IP address, which WooCommerce gives when it can't read a valid one.
+		if ( isset( $args['order_details']['ip_address'] ) && '' === trim( (string) $args['order_details']['ip_address'] ) ) {
+			unset( $args['order_details']['ip_address'] );
+		}
+
+		// A group left empty would be sent as [] instead of an object.
+		foreach ( array( 'billing_address', 'shipping_address', 'order_details' ) as $group ) {
+			if ( isset( $args[ $group ] ) && array() === $args[ $group ] ) {
+				unset( $args[ $group ] );
 			}
 		}
 
@@ -1105,6 +1151,20 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 		$this->log( 'Success: ' . wp_strip_all_tags( $refund_message ) );
 		return true;
+	}
+
+
+	/**
+	 * Drops the empty values (blank strings and null) of a flat list of request fields.
+	 *
+	 * @param array $fields Fields.
+	 *
+	 * @return array
+	 */
+	public function without_empty_values( $fields ) {
+		return array_filter( $fields, function ( $value ) {
+			return ! ( null === $value || ( is_string( $value ) && '' === trim( $value ) ) );
+		} );
 	}
 
 	/**

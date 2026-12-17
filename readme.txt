@@ -115,6 +115,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Fixed an authorized order not being captured on a status change after a privacy erasure request had removed its NMI charge details
 * Changed the duplicate recovery to use only a payment from the last two days, for the same customer, that is not already recorded on another order and still holds the customer's money
 * Fixed a checkout whose reply from NMI timed out marking the order Failed after a second attempt had already paid it with that charge
+* Updated "WC tested up to" header to 11.4
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

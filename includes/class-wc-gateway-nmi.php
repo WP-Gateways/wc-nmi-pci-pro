@@ -477,8 +477,41 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
     public function add_public_key_to_js( $tag, $handle ) {
        if ( 'nmi-collect-js' !== $handle ) return $tag;
-       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '" src', $tag );
+       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '"' . self::collect_js_data_attributes() . ' src', $tag );
     }
+
+	/**
+	 * Country, currency and price attributes for the Collect.js script tag.
+	 *
+	 * When Collect.js loads, it sets up its own Apple Pay button from these, whether or not the page shows one,
+	 * and logs "Could not create PaymentRequestAbstraction" to the console when they're missing. The plugin
+	 * doesn't use that button, but valid values keep the console clean.
+	 *
+	 * @return string Attributes, each with a leading space.
+	 */
+	public static function collect_js_data_attributes() {
+		$wc      = WC();
+		$country = empty( $wc->customer ) ? '' : $wc->customer->get_billing_country();
+		if ( ! $country && ! empty( $wc->countries ) ) {
+			$country = $wc->countries->get_base_country();
+		}
+		$total = empty( $wc->cart ) ? 0 : $wc->cart->get_total( 'edit' );
+
+		$data = array(
+			'country'  => strtoupper( (string) $country ),
+			'currency' => strtoupper( get_woocommerce_currency() ),
+			'price'    => number_format( (float) $total, wc_get_price_decimals(), '.', '' ),
+		);
+
+		$attributes = '';
+		foreach ( $data as $key => $value ) {
+			if ( '' !== $value ) {
+				$attributes .= ' data-' . $key . '="' . esc_attr( $value ) . '"';
+			}
+		}
+
+		return $attributes;
+	}
 
 	/**
 	 * The Collect.js response posted by the checkout, or false.

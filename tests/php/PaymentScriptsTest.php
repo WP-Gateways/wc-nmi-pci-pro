@@ -64,10 +64,14 @@ class PaymentScriptsTest extends TestCase {
 		Functions\when( 'esc_attr' )->alias( function ( $value ) {
 			return htmlspecialchars( $value, ENT_QUOTES );
 		} );
+		// The country, currency and price that follow the key are covered by CollectJsAttributesTest.
+		Functions\when( 'WC' )->justReturn( (object) array() );
+		Functions\when( 'get_woocommerce_currency' )->justReturn( 'USD' );
+		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
 
 		$tag = $gateway->add_public_key_to_js( '<script src="https://sandbox.nmi.com/token/Collect.js"></script>', 'nmi-collect-js' );
 
-		$this->assertStringContainsString( 'data-tokenization-key="abc&quot;&gt;&lt;script&gt;x&lt;/script&gt;" src=', $tag );
+		$this->assertStringContainsString( 'data-tokenization-key="abc&quot;&gt;&lt;script&gt;x&lt;/script&gt;" data-', $tag );
 		$this->assertStringNotContainsString( '<script>x', $tag );
 	}
 

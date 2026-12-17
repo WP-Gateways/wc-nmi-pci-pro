@@ -104,6 +104,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 == Changelog ==
 
 = 2.0.1 =
+* Fixed the "Could not create PaymentRequestAbstraction" message Collect.js logged in the browser console at checkout
 * Fixed checkout failing with "The value must contain fewer than 255 characters" when line items made the order description longer than NMI allows
 * Fixed checkout failing with "E_INVALID_SUBMISSION - The provided data is invalid" ("The value must contain more than 1 characters") when the order had an empty name, address, city or ZIP field, for example in a store that removes the address fields or a country without a postcode, or when WooCommerce could not read the customer's IP address; empty fields are now left out of the request
 * Changed the order note for a cancelled, uncaptured payment to say the charge was voided rather than refunded

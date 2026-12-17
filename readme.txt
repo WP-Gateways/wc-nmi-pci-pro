@@ -3,7 +3,7 @@ Contributors: mohsinoffline
 Donate link: https://wpgateways.com/support/send-payment/
 Tags: nmi, payment gateway, credit card, woocommerce, payments
 Requires at least: 4.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
 Stable tag: 2.0.1
 License: GPLv3
@@ -116,6 +116,7 @@ A valid SSL certificate is required to ensure your customer credit card details 
 * Changed the duplicate recovery to use only a payment from the last two days, for the same customer, that is not already recorded on another order and still holds the customer's money
 * Fixed a checkout whose reply from NMI timed out marking the order Failed after a second attempt had already paid it with that charge
 * Updated "WC tested up to" header to 11.4
+* Updated "Tested up to" header to 7.2
 
 = 2.0.0 =
 * Upgrade notice: the plugin now uses NMI's v5 Payments API. Username/password authentication (the API Keys option) is removed and a Private Key is required. Sites still using username/password are switched off at checkout, with an admin notice, until a Private Key is saved.

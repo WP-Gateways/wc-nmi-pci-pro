@@ -144,7 +144,7 @@ final class WC_NMI_PCI_Blocks_Support extends AbstractPaymentMethodType {
 			return $tag;
 		}
 
-		return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $settings['public_key'] ) . '" src', $tag );
+		return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $settings['public_key'] ) . '"' . WC_Gateway_NMI::collect_js_data_attributes() . ' src', $tag );
 	}
 
 

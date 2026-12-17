@@ -24,6 +24,8 @@ class ProcessPaymentTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		// No other order records an earlier sale the duplicate lookup finds.
+		Functions\when( 'wc_get_orders' )->justReturn( array() );
 
 		$this->order               = new FakeOrder();
 		$this->order->total        = '10.00';
@@ -356,14 +358,12 @@ class ProcessPaymentTest extends TestCase {
 			'first_name' => 'Jane',
 			'last_name'  => 'Buyer',
 			'address1'   => '1 Main St',
-			'address2'   => '',
 			'city'       => 'Austin',
 			'state'      => 'TX',
 			'country'    => 'US',
 			'zip'        => '77777',
 			'email'      => 'jane@example.com',
 			'phone'      => '5551234567',
-			'company'    => '',
 		), $body['billing_address'] );
 		$this->assertSame( array(
 			'first_name' => 'Jim',
@@ -506,5 +506,79 @@ class ProcessPaymentTest extends TestCase {
 
 		$this->assertSame( 'fail', $result['result'] );
 		$this->assertSame( array(), $this->nmi_requests );
+	}
+
+	public function test_an_unclear_attempt_does_not_fail_an_order_another_request_paid_meanwhile(): void {
+		// A reload found this attempt's sale in NMI and recorded it while this request still waited for NMI's reply.
+		$this->post_collect_js_token();
+		$paid         = new FakeOrder();
+		$paid->status = 'processing';
+		Functions\when( 'wc_get_order' )->alias( function () use ( $paid ) {
+			return $this->nmi_requests ? $paid : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$result = $this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'fail', $result['result'] );
+		$this->assertSame( 'pending', $this->order->status, 'The paid order is not saved as Failed.' );
+	}
+
+	public function test_the_paid_check_reads_the_order_as_saved_not_as_cached(): void {
+		// Another request recorded this attempt's sale after this one timed out, but this request's cached copy
+		// of the order still shows it unpaid until the caches are cleared.
+		$this->post_collect_js_token();
+		$paid         = new FakeOrder();
+		$paid->status = 'processing';
+		$cleaned      = false;
+		Functions\when( 'clean_post_cache' )->alias( function () use ( &$cleaned ) {
+			$cleaned = (bool) $this->nmi_requests;
+		} );
+		Functions\when( 'wc_get_order' )->alias( function () use ( $paid, &$cleaned ) {
+			return $cleaned ? $paid : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'pending', $this->order->status, 'The paid order is not saved as Failed.' );
+	}
+
+	public function test_an_unclear_attempt_fails_an_unpaid_order(): void {
+		$this->post_collect_js_token();
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'failed', $this->order->status );
+	}
+
+	public function test_an_unclear_attempt_does_not_fail_an_order_another_request_authorized_meanwhile(): void {
+		// With capture off, the reload records the authorization and puts the order on hold.
+		$this->post_collect_js_token();
+		$held         = new FakeOrder();
+		$held->status = 'on-hold';
+		$held->set_transaction_id( '12933150822' );
+		Functions\when( 'wc_get_order' )->alias( function () use ( $held ) {
+			return $this->nmi_requests ? $held : $this->order;
+		} );
+		$this->fake_nmi( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'pending', $this->order->status, 'The held order is not saved as Failed.' );
+	}
+
+	public function test_a_checkout_while_another_charge_for_the_order_is_on_its_way_is_not_failed(): void {
+		$this->post_collect_js_token();
+		$this->fake_nmi();
+		$this->wpdb->rows[ 'wc_nmi_charge_lock_' . $this->order->get_id() ] = (string) time();
+
+		$result = $this->nmi()->process_payment( $this->order->get_id() );
+
+		$this->assertSame( 'fail', $result['result'] );
+		$this->assertSame( array(), $this->nmi_requests, 'No charge.' );
+		$this->assertSame( 'pending', $this->order->status, 'The other request may still pay it.' );
+		$this->assertStringContainsString( 'still being processed', $this->notices[0] );
 	}
 }

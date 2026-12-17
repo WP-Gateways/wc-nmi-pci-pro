@@ -111,6 +111,10 @@ class FakeOrder {
 		return in_array( $this->status, (array) $status, true );
 	}
 
+	public function is_paid() {
+		return in_array( $this->status, array( 'processing', 'completed' ), true );
+	}
+
 	public function update_status( $status, $note = '' ) {
 		$this->status = $status;
 		if ( '' !== $note ) {
@@ -165,7 +169,17 @@ class FakeOrder {
 		unset( $this->meta[ $key ] );
 	}
 
+	/**
+	 * Called on each save(), to see what else was true at that moment (such as a lock row).
+	 *
+	 * @var callable|null
+	 */
+	public $on_save = null;
+
 	public function save() {
+		if ( $this->on_save ) {
+			call_user_func( $this->on_save, $this );
+		}
 		$this->save_count++;
 		$this->saved_meta = $this->meta;
 		return $this->id;

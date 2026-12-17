@@ -13,6 +13,9 @@
 require_once __DIR__ . '/../../vendor/autoload.php';
 
 define( 'ABSPATH', __DIR__ . '/' );
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
 
 // Brain Monkey's add_action() etc., needed while the main plugin file registers its hooks below.
 Brain\Monkey\setUp();
@@ -72,6 +75,7 @@ require_once __DIR__ . '/stubs/wcapgp.php';
 // The main plugin file defines the WC_NMI_PCI class and the plugin constants.
 require_once dirname( __DIR__, 2 ) . '/gateway.php';
 
+require_once WC_NMI_PCI_PLUGIN_PATH . '/includes/class-wc-nmi-pci-duplicate-sale.php';
 require_once WC_NMI_PCI_PLUGIN_PATH . '/includes/class-wc-gateway-nmi.php';
 
 // Forget the hooks registered while loading; each test starts clean.

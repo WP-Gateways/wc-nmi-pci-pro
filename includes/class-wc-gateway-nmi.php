@@ -477,8 +477,41 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
     public function add_public_key_to_js( $tag, $handle ) {
        if ( 'nmi-collect-js' !== $handle ) return $tag;
-       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '" src', $tag );
+       return str_replace( ' src', ' data-tokenization-key="' . esc_attr( $this->public_key ) . '"' . self::collect_js_data_attributes() . ' src', $tag );
     }
+
+	/**
+	 * Country, currency and price attributes for the Collect.js script tag.
+	 *
+	 * When Collect.js loads, it sets up its own Apple Pay button from these, whether or not the page shows one,
+	 * and logs "Could not create PaymentRequestAbstraction" to the console when they're missing. The plugin
+	 * doesn't use that button, but valid values keep the console clean.
+	 *
+	 * @return string Attributes, each with a leading space.
+	 */
+	public static function collect_js_data_attributes() {
+		$wc      = WC();
+		$country = empty( $wc->customer ) ? '' : $wc->customer->get_billing_country();
+		if ( ! $country && ! empty( $wc->countries ) ) {
+			$country = $wc->countries->get_base_country();
+		}
+		$total = empty( $wc->cart ) ? 0 : $wc->cart->get_total( 'edit' );
+
+		$data = array(
+			'country'  => strtoupper( (string) $country ),
+			'currency' => strtoupper( get_woocommerce_currency() ),
+			'price'    => number_format( (float) $total, wc_get_price_decimals(), '.', '' ),
+		);
+
+		$attributes = '';
+		foreach ( $data as $key => $value ) {
+			if ( '' !== $value ) {
+				$attributes .= ' data-' . $key . '="' . esc_attr( $value ) . '"';
+			}
+		}
+
+		return $attributes;
+	}
 
 	/**
 	 * The Collect.js response posted by the checkout, or false.
@@ -646,7 +679,13 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			$payment_args = apply_filters( 'wc_nmi_v5_request_args', $payment_args, $order, $trans_type );
 
-			$response = $this->nmi_request( "POST:{$trans_type}", $payment_args );
+			// An earlier attempt for this order that got no clear answer is looked up first, so it isn't charged twice.
+			$response = WC_NMI_PCI_Duplicate_Sale::check_earlier_attempt( $this, $order, $trans_type, $payment_args );
+			if ( null === $response ) {
+				$response = $this->nmi_request( "POST:{$trans_type}", $payment_args );
+				// A sale refused as a duplicate of an earlier one may have gone through: use that one if it did.
+				$response = WC_NMI_PCI_Duplicate_Sale::recover( $this, $response, $order, $trans_type, $payment_args );
+			}
 
 			if ( is_wp_error( $response ) ) {
 				throw new Exception( $response->get_error_message() );
@@ -740,7 +779,14 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 			do_action( 'wc_gateway_nmi_process_payment_error', $e, $order );
 
-			$order->update_status( 'failed' );
+			// Another request (a reload) may have found this attempt's sale in NMI and recorded it meanwhile: paid, or
+			// on hold with an authorization. Or its own charge is still on its way to NMI and may pay the order.
+			// Read past this request's caches: they still show the order as this request loaded it.
+			$current     = WC_NMI_PCI_Duplicate_Sale::reload( $order );
+			$other_owner = WC_NMI_PCI_Duplicate_Sale::is_other_request( $response );
+			if ( ! $other_owner && ! $current->is_paid() && '' === (string) $current->get_transaction_id() ) {
+				$order->update_status( 'failed' );
+			}
 
 			return array(
 				'result'   => 'fail',
@@ -913,10 +959,28 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 			if ( ! empty( $args[ $address ]['country'] ) && empty( $args[ $address ]['state'] ) ) {
 				$args[ $address ]['state'] = 'NA';
 			}
-			// NMI rejects an empty phone, which is optional at checkout and in wallet payment sheets.
-			if ( isset( $args[ $address ]['phone'] ) && '' === trim( (string) $args[ $address ]['phone'] ) ) {
-				unset( $args[ $address ]['phone'] );
+			// NMI rejects an empty name, address, city, ZIP or phone, but accepts one left out: stores often
+			// remove address fields (virtual products, countries without a postcode).
+			if ( isset( $args[ $address ] ) && is_array( $args[ $address ] ) ) {
+				$args[ $address ] = $this->without_empty_values( $args[ $address ] );
 			}
+		}
+
+		// NMI rejects an empty IP address, which WooCommerce gives when it can't read a valid one.
+		if ( isset( $args['order_details']['ip_address'] ) && '' === trim( (string) $args['order_details']['ip_address'] ) ) {
+			unset( $args['order_details']['ip_address'] );
+		}
+
+		// A group left empty would be sent as [] instead of an object.
+		foreach ( array( 'billing_address', 'shipping_address', 'order_details' ) as $group ) {
+			if ( isset( $args[ $group ] ) && array() === $args[ $group ] ) {
+				unset( $args[ $group ] );
+			}
+		}
+
+		// NMI rejects an order description over 255 bytes, which line items on a large order can reach.
+		if ( isset( $args['order_details']['order_description'] ) ) {
+			$args['order_details']['order_description'] = $this->limit_bytes( $args['order_details']['order_description'], 255 );
 		}
 
 		// Setting custom timeout for the HTTP request
@@ -1087,6 +1151,45 @@ class WC_Gateway_NMI extends WC_Payment_Gateway_CC {
 
 		$this->log( 'Success: ' . wp_strip_all_tags( $refund_message ) );
 		return true;
+	}
+
+
+	/**
+	 * Drops the empty values (blank strings and null) of a flat list of request fields.
+	 *
+	 * @param array $fields Fields.
+	 *
+	 * @return array
+	 */
+	public function without_empty_values( $fields ) {
+		return array_filter( $fields, function ( $value ) {
+			return ! ( null === $value || ( is_string( $value ) && '' === trim( $value ) ) );
+		} );
+	}
+
+	/**
+	 * Cut a string to at most $bytes bytes without splitting a UTF-8 character: NMI counts the bytes of text
+	 * fields, and json_encode() fails on a broken character.
+	 *
+	 * @param string $value
+	 * @param int    $bytes
+	 *
+	 * @return string
+	 */
+	public function limit_bytes( $value, $bytes ) {
+		$value = (string) $value;
+		if ( strlen( $value ) <= $bytes ) {
+			return $value;
+		}
+
+		$value = substr( $value, 0, $bytes );
+
+		// A UTF-8 character is up to 4 bytes, so at most 3 trailing bytes belong to a cut one.
+		for ( $i = 0; $i < 3 && ! preg_match( '//u', $value ); $i++ ) {
+			$value = substr( $value, 0, -1 );
+		}
+
+		return $value;
 	}
 
     public function http_request_timeout( $timeout_value ) {

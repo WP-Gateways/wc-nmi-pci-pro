@@ -2,89 +2,105 @@
 # This file is distributed under the GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: Secure PCI Gateway for NMI and WooCommerce 2.0.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-nmi-gateway-pci-woocommerce\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-26T04:45:50+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-15T20:30:43+00:00\n"
+"Project-Id-Version: Secure PCI Gateway for NMI and WooCommerce 2.0.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-nmi-gateway-pci-woocommerce\n"
 "X-Domain: wc-nmi\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: gateway.php
+#: gateway.php:3
 msgid "Secure PCI Gateway for NMI and WooCommerce"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: gateway.php
+#: gateway.php:4
 msgid "https://github.com/WP-Gateways/wc-nmi-pci-pro"
 msgstr ""
 
 #. Description of the plugin
-#: gateway.php
+#: gateway.php:5
 msgid "A PCI compliant payment gateway for NMI. An NMI account and a server with cURL, SSL support, and a valid SSL certificate is required (for security reasons) for this gateway to function. Requires WC 3.3+"
 msgstr ""
 
 #. Author of the plugin
-#: gateway.php
+#: gateway.php:7
 msgid "Pledged Plugins"
 msgstr ""
 
 #. Author URI of the plugin
-#: gateway.php
+#: gateway.php:8
 msgid "https://pledgedplugins.com"
 msgstr ""
 
-#: gateway.php:110
+#: gateway.php:120
 msgid "Settings"
 msgstr ""
 
-#: gateway.php:125
+#: gateway.php:135
+msgid "Documentation"
+msgstr ""
+
+#: gateway.php:136
 msgid "Support"
 msgstr ""
 
-#: gateway.php:236
+#. translators: 1: opening link tag, 2: closing link tag
+#: gateway.php:148
+#, php-format
+msgid "Setup steps and every setting are explained in the %1$sdocumentation%2$s."
+msgstr ""
+
+#. translators: 1: opening product link tag, 2: closing link tag, 3: opening docs link tag, 4: closing link tag
+#: gateway.php:163
+#, php-format
+msgid "Add Apple Pay and Google Pay to your checkout with our %1$swallets extension%2$s, which charges them through NMI (%3$show it works%4$s)."
+msgstr ""
+
+#: gateway.php:274
 #, php-format
 msgid "NMI needs your attention. This version uses NMI's new Payments API, which no longer accepts a gateway username and password. NMI is switched off at checkout, and captures, voids and refunds will fail, until you enter your Private Key (and Public Tokenization Key) and save the settings. You can create the keys in your NMI account under Settings > Security Keys. <a href=\"%s\">Open NMI settings</a>"
 msgstr ""
 
-#: gateway.php:241
+#: gateway.php:279
 #, php-format
 msgid "NMI is almost ready. To get started, <a href=\"%s\">set your NMI account keys</a>."
 msgstr ""
 
-#: gateway.php:245
+#: gateway.php:283
 msgid "Custom code on this site uses the wc_nmi_request_args filter, which NMI no longer runs: request fields changed with NMI's new Payments API. Move that code to the wc_nmi_v5_request_args filter."
 msgstr ""
 
-#: gateway.php:297
+#: gateway.php:335
 msgid "WooCommerce NMI extension requires WooCommerce to be activated to work."
 msgstr ""
 
-#: gateway.php:301
+#: gateway.php:339
 msgid "WooCommerce NMI - cURL is not installed."
 msgstr ""
 
-#: gateway.php:305
+#: gateway.php:343
 msgid "There are two WooCommerce NMI extensions installed from Pledged Plugins which can cause conflicts. Please deactivate one of them."
 msgstr ""
 
-#: gateway.php:378
-#: gateway.php:429
-#: includes/class-wc-gateway-nmi.php:656
-#: includes/class-wc-gateway-nmi.php:766
-#: includes/class-wc-gateway-nmi.php:973
-#: includes/class-wc-gateway-nmi.php:1012
-#: includes/class-wc-gateway-nmi.php:1019
-#: includes/class-wc-gateway-nmi.php:1075
+#: gateway.php:417
+#: gateway.php:468
+#: includes/class-wc-gateway-nmi.php:662
+#: includes/class-wc-gateway-nmi.php:778
+#: includes/class-wc-gateway-nmi.php:990
+#: includes/class-wc-gateway-nmi.php:1029
+#: includes/class-wc-gateway-nmi.php:1036
+#: includes/class-wc-gateway-nmi.php:1092
 msgid "There was an error with the gateway response."
 msgstr ""
 
-#: gateway.php:383
+#: gateway.php:422
 #, php-format
 msgid ""
 "<strong>Unable to capture charge!</strong> Please <strong>DO NOT FULFIL THE ORDER</strong> if the amount cannot be captured in the gateway account manually or by changing the status. In that case, set status to Failed manually and do not fulfil. \n"
@@ -94,7 +110,7 @@ msgid ""
 ""
 msgstr ""
 
-#: gateway.php:385
+#: gateway.php:424
 #, php-format
 msgid ""
 "<strong>Unable to capture charge!</strong> The order status is set to <strong>Failed</strong> the first time to draw your attention. If the next attempt fails, your intended order status will still take place. \n"
@@ -106,18 +122,18 @@ msgid ""
 ""
 msgstr ""
 
-#: gateway.php:390
+#: gateway.php:429
 #, php-format
 msgid "NMI charge captured for %s (Charge ID: %s)."
 msgstr ""
 
-#: gateway.php:433
-msgid "Unable to refund charge!"
+#: gateway.php:472
+msgid "Unable to void charge!"
 msgstr ""
 
-#: gateway.php:435
+#: gateway.php:474
 #, php-format
-msgid "NMI charge refunded (Charge ID: %s)."
+msgid "NMI charge voided (Charge ID: %s)."
 msgstr ""
 
 #: includes/class-wc-gateway-nmi.php:48
@@ -404,15 +420,15 @@ msgid "Credit card details cannot be left incomplete."
 msgstr ""
 
 #: includes/class-wc-gateway-nmi.php:581
-#: includes/class-wc-gateway-nmi.php:761
-#: includes/class-wc-gateway-nmi.php:816
+#: includes/class-wc-gateway-nmi.php:773
+#: includes/class-wc-gateway-nmi.php:828
 #, php-format
 msgid "Card type being used is not one of supported types in plugin settings: %s"
 msgstr ""
 
 #: includes/class-wc-gateway-nmi.php:582
-#: includes/class-wc-gateway-nmi.php:671
-#: includes/class-wc-gateway-nmi.php:817
+#: includes/class-wc-gateway-nmi.php:677
+#: includes/class-wc-gateway-nmi.php:829
 msgid "Card Type Not Accepted"
 msgstr ""
 
@@ -421,57 +437,57 @@ msgstr ""
 msgid "%s - Order %s"
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:688
+#: includes/class-wc-gateway-nmi.php:694
 #, php-format
 msgid "The card type is not accepted and NMI could not void the payment (Charge ID: %s). Please review this order and refund it if needed."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:702
+#: includes/class-wc-gateway-nmi.php:708
 #, php-format
 msgid "NMI charge completed for %s (Charge ID: %s)."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:716
+#: includes/class-wc-gateway-nmi.php:722
 #, php-format
 msgid "NMI charge authorized for %s (Charge ID: %s). Process order to take payment, or cancel to remove the pre-authorization."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:736
-#: includes/class-wc-gateway-nmi.php:737
+#: includes/class-wc-gateway-nmi.php:742
+#: includes/class-wc-gateway-nmi.php:743
 #, php-format
 msgid "Gateway Error: %s"
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:767
+#: includes/class-wc-gateway-nmi.php:779
 #, php-format
 msgid "NMI approved a %1$s card, which is not an accepted card type, but the payment could not be voided (Charge ID: %2$s). Please void or refund it in your NMI account. NMI failure reason: %3$s"
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:772
+#: includes/class-wc-gateway-nmi.php:784
 #, php-format
 msgid "NMI approved a %1$s card, which is not an accepted card type, so the payment was voided (Charge ID: %2$s)."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:790
-#: includes/class-wc-gateway-nmi.php:792
-#: includes/class-wc-gateway-nmi.php:794
+#: includes/class-wc-gateway-nmi.php:802
+#: includes/class-wc-gateway-nmi.php:804
+#: includes/class-wc-gateway-nmi.php:806
 #, php-format
 msgid "NMI failure reason: %s"
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:889
+#: includes/class-wc-gateway-nmi.php:901
 msgid "NMI is not configured. Please enter your Private Key in the NMI settings."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:978
+#: includes/class-wc-gateway-nmi.php:995
 msgid "Your card has been declined."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:994
+#: includes/class-wc-gateway-nmi.php:1011
 msgid "Unauthorized request. The merchant account credentials appear to be invalid."
 msgstr ""
 
-#: includes/class-wc-gateway-nmi.php:1084
+#: includes/class-wc-gateway-nmi.php:1101
 #, php-format
 msgid "Refunded %s - Refund ID: %s - Reason: %s"
 msgstr ""
@@ -488,6 +504,59 @@ msgstr ""
 #: includes/class-wc-nmi-blocks-support.php:269
 msgctxt "Name of credit card"
 msgid "Discover"
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:104
+msgid "Allow NMI to charge this order again"
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:120
+msgid "A payment for this order is being processed right now, so NMI was not allowed to charge it again. Check the order again in a few minutes."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:127
+msgid "NMI was not allowed to charge this order again: there was another payment attempt for it since the order page was opened. Check the order number in NMI again, then reload the order before choosing the action."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:133
+msgid "NMI is allowed to charge this order again. Its next payment is charged without checking the earlier attempt that got no clear answer."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:144
+msgid "If no payment went through, choose \"Allow NMI to charge this order again\" in the order actions."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:183
+msgid "A payment for this order is still being processed. Please wait a few minutes, then check your order before trying again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:193
+msgid "This order has already been paid. Please check your order before trying again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:251
+#, php-format
+msgid "An earlier payment attempt for order number %s got no clear answer from NMI, and it could not be checked now, so the customer was not charged again. Check this order number in NMI."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:256
+#: includes/class-wc-nmi-pci-duplicate-sale.php:582
+msgid "This payment may already have gone through. Please check with the store before trying again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:260
+#, php-format
+msgid "An earlier payment attempt for this order got no clear answer from NMI. It was approved (Charge ID: %s), so it is used for this order instead of charging again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:579
+#, php-format
+msgid "NMI refused this payment as a duplicate of an earlier one for order number %s, and no single approved payment matching it was found. Check this order number in NMI before charging the customer again."
+msgstr ""
+
+#: includes/class-wc-nmi-pci-duplicate-sale.php:586
+#, php-format
+msgid "NMI refused this payment as a duplicate of an earlier one for this order. The earlier payment (Charge ID: %s) was approved, so it is used for this order."
 msgstr ""
 
 #: includes/class-wc-nmi-privacy.php:26
@@ -528,7 +597,7 @@ msgstr ""
 msgid "Order ID %d is less than set retention days. Personal data retained. (NMI)"
 msgstr ""
 
-#: includes/class-wc-nmi-privacy.php:183
+#: includes/class-wc-nmi-privacy.php:192
 msgid "NMI personal data erased."
 msgstr ""
 
